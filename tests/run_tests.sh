@@ -74,15 +74,48 @@ else
    fail "results depend on the number of threads"
 fi
 
+# Small block sizes are normally rounded up to 64MB of packed genotypes, which
+# is more than these files; FLASHPCA_MIN_BLOCK_BYTES lowers that so that
+# reading the data in several blocks is really tested (1129 blocks for
+# --blocksize 1)
 for b in 1 100 1129 5000; do
    # shellcheck disable=SC2086
-   run block$b $PCA --blocksize $b
+   (export FLASHPCA_MIN_BLOCK_BYTES=1; run block$b $PCA --blocksize $b --verbose)
+   nblocks=$(sed -n 's/.*Using blocksize [0-9]*, \([0-9]*\) blocks.*/\1/p' "$OUT/block$b/log.txt" | head -n 1)
    if msg=$(same "$OUT/pca" "$OUT/block$b"); then
-      pass "--blocksize $b gives the same results"
+      pass "--blocksize $b ($nblocks blocks) gives the same results"
    else
       fail "--blocksize $b" "$msg"
    fi
 done
+
+# shellcheck disable=SC2086
+run block_rounded $PCA --blocksize 1 --verbose
+if grep -q "Using blocksize 1129, 1 blocks" "$OUT/block_rounded/log.txt"; then
+   pass "a small --blocksize is rounded up"
+else
+   fail "a small --blocksize wasn't rounded up"
+fi
+
+# The bed file is memory-mapped where that is possible; reading it into a
+# buffer instead must make no difference at all
+# shellcheck disable=SC2086
+run nommap $PCA --nommap
+# shellcheck disable=SC2086
+(export FLASHPCA_MIN_BLOCK_BYTES=1; run nommap_blocks $PCA --nommap --blocksize 100)
+# shellcheck disable=SC2086
+(export FLASHPCA_NO_MMAP=1; run nommap_env $PCA)
+identical=yes
+for f in eigenvalues.txt eigenvectors.txt pcs.txt loadings.txt pve.txt meansd.txt; do
+   cmp -s "$OUT/pca/$f" "$OUT/nommap/$f" || identical=no
+   cmp -s "$OUT/pca/$f" "$OUT/nommap_env/$f" || identical=no
+   cmp -s "$OUT/block100/$f" "$OUT/nommap_blocks/$f" || identical=no
+done
+if [ $identical = yes ]; then
+   pass "results are identical with and without memory-mapping the bed file"
+else
+   fail "results differ without memory-mapping (--nommap, FLASHPCA_NO_MMAP)"
+fi
 
 # shellcheck disable=SC2086
 run batch $PCA --batch

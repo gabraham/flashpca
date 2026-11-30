@@ -49,6 +49,7 @@ int main(int argc, char * argv[])
       ("ucca", "perform per-SNP canonical correlation analysis [EXPERIMENTAL]")
       ("project,p", "project new samples onto existing principal components")
       ("batch", "load all genotypes into RAM at once, as a single block")
+      ("nommap", "read the bed file into a buffer instead of memory-mapping it")
       ("memory,m", po::value<int>(), "size of block, in MB")
       ("blocksize,b", po::value<int>(),
 	 "size of block for, in number of SNPs")
@@ -614,6 +615,7 @@ int main(int argc, char * argv[])
       data.geno_filename = geno_file.c_str();
       data.get_size();
 
+      data.use_mmap = !vm.count("nommap");
       data.prepare();
 
       // (with --batch the packed genotypes are used as a single block,

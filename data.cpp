@@ -15,7 +15,11 @@
 #define FLASHPCA_HAVE_PREAD 1
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/mman.h>
 #endif
+
+#include <cstdint>
+#include <cstdlib>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -44,13 +48,19 @@ Data::Data()
    packed_start = 0;
    packed_stop = 0;
    packed_loaded = false;
+   packed_ptr = NULL;
    in_memory = false;
+   use_mmap = true;
+   mapped = NULL;
+   mapped_len = 0;
    fd = -1;
 }
 
 Data::~Data()
 {
 #ifdef FLASHPCA_HAVE_PREAD
+   if(mapped)
+      munmap(mapped, mapped_len);
    if(fd >= 0)
       close(fd);
 #endif
@@ -217,6 +227,22 @@ void Data::prepare()
 
 #ifdef FLASHPCA_HAVE_PREAD
    fd = open(geno_filename, O_RDONLY);
+
+   // Map the file into memory if we can, so that the packed genotypes are
+   // used straight from the operating system's cache. Otherwise each block
+   // is read into a buffer (see read_packed_block).
+   if(fd >= 0 && use_mmap && getenv("FLASHPCA_NO_MMAP") == NULL
+      && len + 3 <= (unsigned long long)SIZE_MAX)
+   {
+      void *m = mmap(NULL, (size_t)(len + 3), PROT_READ, MAP_PRIVATE, fd, 0);
+      if(m != MAP_FAILED)
+      {
+	 mapped = m;
+	 mapped_len = (size_t)(len + 3);
+      }
+   }
+   verbose && STDOUT << timestamp() << "BED file is "
+      << (mapped ? "memory-mapped" : "read into a buffer") << std::endl;
 #endif
 
    tmp = new unsigned char[np];
@@ -393,12 +419,30 @@ void Data::read_packed_block(unsigned int start_idx, unsigned int stop_idx)
       if(start_idx != 0 || stop_idx != nsnps - 1)
 	 throw std::runtime_error(std::string("[Data::read_packed_block] ")
 	    + "genotypes in memory can only be read as a single block");
+      packed_ptr = packed.data();
+   }
+   else if(mapped)
+   {
+      // Nothing to copy: the block is a window of the mapped file. Tell the
+      // operating system that we're about to read all of it.
+      packed_ptr = (const unsigned char*)mapped + 3 + np * start_idx;
+#if defined(FLASHPCA_HAVE_PREAD) && defined(MADV_WILLNEED)
+      // (only the first time, when the SNPs haven't been seen yet)
+      if(!visited[start_idx] || !visited[stop_idx])
+      {
+	 const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+	 const size_t offset = (size_t)(3 + np * start_idx);
+	 const size_t first = offset / page * page;
+	 madvise((char*)mapped + first, offset - first + len, MADV_WILLNEED);
+      }
+#endif
    }
    else
    {
       packed_loaded = false;
       if(packed.size() < len)
 	 packed.resize(len);
+      packed_ptr = packed.data();
 
       if(!read_bytes(packed.data(), 3 + np * start_idx, len))
       {
@@ -417,7 +461,7 @@ void Data::read_packed_block(unsigned int start_idx, unsigned int stop_idx)
    // The first time we see each SNP, compute its mean/sd. Blocks are usually
    // read many times, so don't start a team of threads unless there is
    // something to do and enough of it.
-   const unsigned char *bed = packed.data();
+   const unsigned char *bed = packed_ptr;
    bool todo = false;
    for(unsigned int k = start_idx ; k <= stop_idx && !todo ; k++)
       todo = !visited[k];
@@ -503,7 +547,7 @@ bool pack_dosages(const double *X, unsigned int n, unsigned int p,
 PackedBlock Data::packed_block() const
 {
    PackedBlock blk;
-   blk.bed = packed.data();
+   blk.bed = packed_ptr;
    blk.np = np;
    blk.n = N;
    blk.nsnps = packed_loaded ? packed_stop - packed_start + 1 : 0;

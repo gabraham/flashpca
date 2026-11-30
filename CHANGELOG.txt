@@ -7,7 +7,7 @@ Unreleased
   single thread; the num_threads argument of scca no longer affects later
   calls
 * flashpcaR: new num_threads argument for flashpca, check, and project
-* Block sizes smaller than 1MB of packed genotypes are rounded up. In
+* Block sizes smaller than 64MB of packed genotypes are rounded up. In
   flashpcaR, block_size=0 used to silently return incorrect results
 * flashpcaR: cv.scca(parallel=TRUE) now gives the same results as
   parallel=FALSE; previously it ignored the initialisation, and failed when
@@ -34,6 +34,9 @@ Unreleased
   unpacking them into a matrix of doubles
 * UCCA is computed on the packed genotypes too (about 5x faster), also for
   genotype matrices in flashpcaR
+* The bed file is memory-mapped on Linux and macOS, so that blocks of
+  genotypes are no longer copied each time they are read (--nommap, or the
+  environment variable FLASHPCA_NO_MMAP, turns this off)
 * flashpcaR: the default block_size is NULL: up to 2GB of packed genotypes,
   which reads most files only once (it was 1000 SNPs)
 * PCA of a matrix with a column that doesn't vary but isn't zero (e.g., a SNP

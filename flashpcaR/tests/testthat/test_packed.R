@@ -58,7 +58,6 @@ test_that("Testing matrices that aren't genotypes", {
 })
 
 test_that("Testing the default block size reads PLINK data in one block", {
-   # Larger than the smallest block (1MB of packed genotypes)
    G <- hm3.chr1$bed
    bedf2 <- write_plink(cbind(G, G, G, G, G))
    f1 <- flashpca(bedf2, ndim=ndim)
@@ -67,11 +66,17 @@ test_that("Testing the default block size reads PLINK data in one block", {
    expect_identical(f1, f2)
    expect_identical(f1, f3)
 
-   # an explicit block size still gives several blocks, and the same
-   # results to within rounding
+   # Several blocks give the same results to within rounding. (Small block
+   # sizes are rounded up to 64MB of packed genotypes, unless this
+   # environment variable says otherwise.)
+   Sys.setenv(FLASHPCA_MIN_BLOCK_BYTES="1")
+   on.exit(Sys.unsetenv("FLASHPCA_MIN_BLOCK_BYTES"))
    f4 <- flashpca(bedf2, ndim=ndim, block_size=1000)
+   f5 <- flashpca(bedf2, ndim=ndim, block_size=1)
+   Sys.unsetenv("FLASHPCA_MIN_BLOCK_BYTES")
    expect_false(identical(f1$vectors, f4$vectors))
    expect_equal(f1, f4, tolerance=1e-6)
+   expect_equal(f1, f5, tolerance=1e-6)
 
    expect_error(flashpca(bedf2, ndim=ndim, block_size=-1),
       "block_size must be")

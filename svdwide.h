@@ -5,6 +5,7 @@
 #include <Eigen/Eigen>
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "data.h"
 
@@ -12,8 +13,12 @@ using namespace Eigen;
 
 // Smallest number of bytes of packed genotypes held in one block, when
 // reading PLINK data block by block, and the number used when the block size
-// is left to be chosen automatically (see SVDWideOnline::actual_block_size)
-#define MIN_BLOCK_BYTES (1024 * 1024)
+// is left to be chosen automatically (see SVDWideOnline::actual_block_size).
+// Many small blocks are several times slower than a few large ones, and 64MB
+// is not a meaningful amount of memory to save. The minimum can be changed
+// with the environment variable FLASHPCA_MIN_BLOCK_BYTES, which is there so
+// that the tests can exercise small blocks on small files.
+#define MIN_BLOCK_BYTES (64 * 1024 * 1024)
 #define AUTO_BLOCK_BYTES (2048ULL * 1024 * 1024)
 
 class SVDWide
@@ -73,8 +78,11 @@ class SVDWideOnline
 	 unsigned int block_size)
       {
 	 const unsigned long long np = dat.np > 0 ? dat.np : 1;
-	 const unsigned long long min_block_size
-	    = (MIN_BLOCK_BYTES + np - 1) / np;
+	 unsigned long long min_bytes = MIN_BLOCK_BYTES;
+	 const char *env = getenv("FLASHPCA_MIN_BLOCK_BYTES");
+	 if(env && atoll(env) > 0)
+	    min_bytes = (unsigned long long)atoll(env);
+	 const unsigned long long min_block_size = (min_bytes + np - 1) / np;
 	 const unsigned long long want = block_size > 0
 	    ? block_size : (AUTO_BLOCK_BYTES + np - 1) / np;
 	 unsigned long long b = std::min((unsigned long long)dat.nsnps,

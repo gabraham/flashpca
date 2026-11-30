@@ -106,6 +106,13 @@ class Data {
 
       // Whether the genotypes were supplied with set_packed
       bool in_memory;
+
+      // Whether prepare() may memory-map the bed file, so that blocks of
+      // packed genotypes are used in place rather than being copied into a
+      // buffer each time they are read (the default, where the operating
+      // system supports it; it can also be turned off by setting the
+      // environment variable FLASHPCA_NO_MMAP)
+      bool use_mmap;
       void get_size();
       void read_pheno(const char *filename, unsigned int firstcol);
       void read_plink_bim(const char *filename);
@@ -124,10 +131,16 @@ class Data {
       ArrayXXd scaled_geno_lookup;
 
       // the packed genotypes for the block of SNPs [packed_start,
-      // packed_stop]
+      // packed_stop]: packed_ptr points either into the memory-mapped bed
+      // file or to the buffer
       std::vector<unsigned char> packed;
+      const unsigned char *packed_ptr;
       unsigned int packed_start, packed_stop;
       bool packed_loaded;
+
+      // the memory-mapped bed file, if any
+      void *mapped;
+      size_t mapped_len;
 
       // file descriptor for reading the bed file in parallel, where supported
       int fd;

@@ -185,8 +185,14 @@ To see all options
    `num_threads` argument is changed. Calls made from a forked R process
    (e.g., within `parallel::mclapply`, or `foreach` with a forking backend)
    always use a single thread.
-* Very small block sizes (`--blocksize`, or `block_size` in flashpcaR) are
-   rounded up so that each block holds at least 1MB of packed genotypes.
+* Small block sizes (`--blocksize`, or `block_size` in flashpcaR) are
+   rounded up so that each block holds at least 64MB of packed genotypes,
+   since many small blocks are several times slower than a few large ones.
+* On Linux and macOS the bed file is memory-mapped, so that the genotypes are
+   used directly from the operating system's cache rather than being copied
+   each time a block is read. Use `--nommap`, or set the environment variable
+   `FLASHPCA_NO_MMAP`, to read blocks into a buffer instead (for example, if
+   a network filesystem has trouble with memory-mapped files).
 * In flashpcaR the default block size is up to 2GB of packed genotypes, so
    that most files are read only once; for larger files, increase
    `block_size` if memory allows. A numeric matrix of genotypes {0, 1, 2, NA}
