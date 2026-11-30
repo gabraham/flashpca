@@ -69,6 +69,15 @@ const unsigned int PROD_CHUNK_MIN = 32;
 const unsigned int PROD_CHUNK_MAX = 256;
 const unsigned int PROD_ROUND = 64;
 
+// Starting a team of threads costs more than the work itself when there is
+// little of it, so products over fewer than this many packed bytes are done
+// on the calling thread. The same chunks are computed in the same order
+// either way, so this doesn't affect the results.
+#ifndef BEDOPS_PARALLEL_MIN_BYTES
+#define BEDOPS_PARALLEL_MIN_BYTES (1 << 18)
+#endif
+const size_t PARALLEL_MIN_BYTES = BEDOPS_PARALLEL_MIN_BYTES;
+
 // How many groups of 4 SNPs ahead to prefetch when sweeping over SNPs within
 // a tile
 const unsigned int PREFETCH_SNPS = 2;
@@ -382,8 +391,9 @@ void bed_crossprod(const PackedBlock& blk, const double *x, double *y)
    const size_t nfull = blk.n / 4; // number of bytes with 4 samples in them
    const unsigned int rem = blk.n % 4;
    const long nchunks = (p + CROSSPROD_CHUNK - 1) / CROSSPROD_CHUNK;
+   const bool par = (size_t)p * nfull >= PARALLEL_MIN_BYTES;
 
-   #pragma omp parallel for schedule(dynamic)
+   #pragma omp parallel for schedule(dynamic) if(par)
    for(long c = 0 ; c < nchunks ; c++)
    {
       const unsigned int j0 = (unsigned int)c * CROSSPROD_CHUNK;
@@ -430,14 +440,17 @@ void bed_prod_add(const PackedBlock& blk, const double *x, double *y)
       const unsigned int round = chunk * PROD_ROUND;
       const size_t n4 = 4 * nfull;
       const long nsums = (n4 + 511) / 512;
-      std::unique_ptr<double[]> part(new double[PROD_ROUND * n4]);
+      const size_t max_chunks = std::min((size_t)PROD_ROUND,
+	 ((size_t)p + chunk - 1) / chunk);
+      std::unique_ptr<double[]> part(new double[max_chunks * n4]);
 
       for(unsigned int r0 = 0 ; r0 < p ; r0 += round)
       {
 	 const unsigned int r1 = std::min(p, r0 + round);
 	 const long nchunks = (r1 - r0 + chunk - 1) / chunk;
+	 const bool par = (size_t)(r1 - r0) * nfull >= PARALLEL_MIN_BYTES;
 
-	 #pragma omp parallel
+	 #pragma omp parallel if(par)
 	 {
 	    #pragma omp for schedule(dynamic)
 	    for(long c = 0 ; c < nchunks ; c++)
@@ -481,8 +494,9 @@ void bed_prod_add(const PackedBlock& blk, const double *x, double *y)
 	    std::min(TILE_BYTES, nfull / (4 * nthreads)));
 #endif
       const long ntiles = (nfull + tile - 1) / tile;
+      const bool par = (size_t)p * nfull >= PARALLEL_MIN_BYTES;
 
-      #pragma omp parallel for schedule(dynamic)
+      #pragma omp parallel for schedule(dynamic) if(par)
       for(long k = 0 ; k < ntiles ; k++)
       {
 	 const size_t b0 = (size_t)k * tile;

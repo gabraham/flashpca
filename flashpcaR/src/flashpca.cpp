@@ -13,6 +13,58 @@ using namespace Eigen;
 
 #include "randompca.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#ifndef _WIN32
+#include <unistd.h>
+#define FLASHPCAR_HAVE_FORK 1
+// The process that loaded the package
+static const pid_t load_pid = getpid();
+#endif
+#endif
+
+// Sets the number of OpenMP threads for the duration of one call from R, and
+// restores the previous setting afterwards so that it doesn't carry over to
+// later calls or to other packages. Zero means "leave the number of threads
+// as it is".
+//
+// In a forked child process (e.g., parallel::mclapply, or foreach with a
+// forking backend) a single thread is always used: the child doesn't inherit
+// the parent's OpenMP threads, and GNU libgomp hangs when it tries to use
+// them. The workers of such a pool are already running in parallel anyway.
+class ThreadGuard
+{
+   public:
+      explicit ThreadGuard(unsigned int num_threads = 0)
+      {
+#ifdef _OPENMP
+	 prev = omp_get_max_threads();
+#ifdef FLASHPCAR_HAVE_FORK
+	 if(getpid() != load_pid)
+	    num_threads = 1;
+#endif
+	 if(num_threads > 0)
+	    omp_set_num_threads(num_threads);
+#else
+	 (void)num_threads;
+#endif
+      }
+
+      ~ThreadGuard()
+      {
+#ifdef _OPENMP
+	 omp_set_num_threads(prev);
+#endif
+      }
+
+   private:
+      ThreadGuard(const ThreadGuard&);
+      ThreadGuard& operator=(const ThreadGuard&);
+#ifdef _OPENMP
+      int prev;
+#endif
+};
+
 // [[Rcpp::export]]
 List flashpca_internal(
    const Eigen::Map<Eigen::MatrixXd> X,
@@ -27,6 +79,8 @@ List flashpca_internal(
    const bool return_scale)
 {
    try{
+      ThreadGuard threads;
+
       Eigen::MatrixXd Xm(X);
 
       RandomPCA rpca;
@@ -107,6 +161,8 @@ List flashpca_plink_internal(
    const bool return_scale)
 {
    try{
+      ThreadGuard threads;
+
       RandomPCA rpca;
       rpca.stand_method_x = stand;
       rpca.divisor = divisor;
@@ -215,10 +271,7 @@ List scca_internal(
    const Eigen::Map<Eigen::MatrixXd> Vinit)
 {
    try{
-
-#ifdef _OPENMP
-      omp_set_num_threads(num_threads);
-#endif
+      ThreadGuard threads(num_threads);
 
       Eigen::MatrixXd Xm = X;
       Eigen::MatrixXd Ym = Y;
@@ -280,6 +333,8 @@ List ucca_plink_internal(
    const bool verbose)
 {
    try{
+      ThreadGuard threads;
+
       RandomPCA rpca;
       rpca.stand_method_x = stand_x;
       rpca.stand_method_y = stand_y;
@@ -353,10 +408,7 @@ List scca_plink_internal(
    const Eigen::Map<Eigen::MatrixXd> Vinit)
 {
    try{
-
-#ifdef _OPENMP
-      omp_set_num_threads(num_threads);
-#endif
+      ThreadGuard threads(num_threads);
 
       RandomPCA rpca;
       rpca.stand_method_x = stand_x;
@@ -430,6 +482,8 @@ List ucca_internal(
    const bool verbose)
 {
    try{
+      ThreadGuard threads;
+
       Eigen::MatrixXd Xm = X;
       Eigen::MatrixXd Ym = Y;
 
@@ -473,6 +527,7 @@ NumericMatrix standardise_impute(
    const Eigen::Map<Eigen::MatrixXd> XX,
    const int method)
 {
+   ThreadGuard threads;
    MatrixXd X = XX;
    standardise(X, method, false);
    NumericMatrix Xm(wrap(X));
@@ -489,6 +544,8 @@ List check_internal(
    const bool verbose)
 {
    try{
+      ThreadGuard threads;
+
       RandomPCA rpca;
       rpca.divisor = divisor;
       rpca.verbose = verbose;
@@ -525,6 +582,8 @@ List check_plink_internal(
    const bool verbose)
 {
    try{
+      ThreadGuard threads;
+
       RandomPCA rpca;
       rpca.stand_method_x = stand;
       rpca.divisor = divisor;
@@ -580,6 +639,8 @@ List project_plink_internal(
    const bool verbose)
 {
    try{
+      ThreadGuard threads;
+
       RandomPCA rpca;
       rpca.divisor = divisor;
       rpca.verbose = verbose;

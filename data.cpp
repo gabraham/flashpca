@@ -25,6 +25,7 @@
 // of at least this size
 #define MAX_READ_THREADS 4
 #define MIN_PARALLEL_READ_BYTES (8 * 1024 * 1024)
+#define MIN_PARALLEL_STATS_BYTES (256 * 1024)
 
 Data::Data()
 {
@@ -393,9 +394,18 @@ void Data::read_packed_block(unsigned int start_idx, unsigned int stop_idx)
    packed_stop = stop_idx;
    packed_loaded = true;
 
-   // The first time we see each SNP, compute its mean/sd
+   // The first time we see each SNP, compute its mean/sd. Blocks are usually
+   // read many times, so don't start a team of threads unless there is
+   // something to do and enough of it.
    const unsigned char *bed = packed.data();
-   #pragma omp parallel for schedule(static)
+   bool todo = false;
+   for(unsigned int k = start_idx ; k <= stop_idx && !todo ; k++)
+      todo = !visited[k];
+   if(!todo)
+      return;
+
+   const bool par = len >= MIN_PARALLEL_STATS_BYTES;
+   #pragma omp parallel for schedule(static) if(par)
    for(long j = 0 ; j < (long)actual_block_size ; j++)
    {
       const unsigned int k = start_idx + j;

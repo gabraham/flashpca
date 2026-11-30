@@ -3,6 +3,9 @@ Unreleased
   are computed directly on the packed genotypes (using AVX2 where the CPU
   supports it) and are multi-threaded with OpenMP
 * All available cores are used by default (see --numthreads)
+* flashpcaR: calls from forked R processes (e.g., parallel::mclapply) use a
+  single thread; the num_threads argument of scca no longer affects later
+  calls
 * The block size derived from --memory now refers to packed genotypes, so far
   more SNPs fit in a block
 * Builds against current versions of the libraries: Spectra 1.x as well as

@@ -171,6 +171,15 @@ To see all options
    once; otherwise it's re-read from disk in each iteration, which is slower.
    If you have the RAM, set `--memory` to a little more than the size of the
    bed file.
+* In flashpcaR, `flashpca`, `project`, and `check` also use all available
+   cores (set `OMP_NUM_THREADS` before starting R to limit this), whereas
+   `scca` uses its `num_threads` argument (default 1). Calls made from a
+   forked R process (e.g., within `parallel::mclapply`, or `foreach` with a
+   forking backend) always use a single thread.
+* Small problems (roughly, blocks of fewer than a million genotypes, or
+   in-memory matrices of fewer than two million elements) are run on a
+   single thread, since starting the threads would take longer than the
+   computation.
 
 ## Output
 

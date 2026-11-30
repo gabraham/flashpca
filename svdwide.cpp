@@ -7,6 +7,12 @@
 
 // y = X X' * x
 //
+// Smallest matrix (number of elements) that is worth multiplying in parallel
+#ifndef SVDWIDE_PARALLEL_MIN_SIZE
+#define SVDWIDE_PARALLEL_MIN_SIZE (1 << 21)
+#endif
+static const size_t PARALLEL_MIN_SIZE = SVDWIDE_PARALLEL_MIN_SIZE;
+
 // Eigen doesn't parallelise matrix-vector products, so when there are several
 // threads we split them up ourselves: X' x over the columns of X, and X t
 // over the rows of X.
@@ -19,7 +25,9 @@ void SVDWide::perform_op(const double *x_in, double* y_out)
    nops++;
 
 #ifdef _OPENMP
-   if(omp_get_max_threads() > 1)
+   // (small matrices aren't worth starting a team of threads for)
+   if(omp_get_max_threads() > 1
+      && (size_t)mat.rows() * (size_t)mat.cols() >= PARALLEL_MIN_SIZE)
    {
       const Index p = mat.cols();
       const Index col_chunk = 64, row_chunk = 1024;
