@@ -8,6 +8,9 @@ BOOST_INC=/usr/local/include/boost
 BOOST_LIB=/usr/local/lib
 SPECTRA_INC=spectra/include
 
+# Recent versions of Boost need a later standard, e.g., make CXXSTD=c++14
+CXXSTD=c++11
+
 all: flashpca
 static: flashpca_x86-64
 
@@ -17,16 +20,17 @@ OBJ = \
    svdwide.o \
    svdtall.o \
    data.o \
+   bedops.o \
    util.o
 
 CXXFLAGS += -I${SPECTRA_INC} -I${BOOST_INC} -I${EIGEN_INC}
 
 UNAME := $(shell uname)
 ifeq ($(UNAME), Darwin)
-	CXXFLAGS += -msse2 -DEIGEN_DONT_PARALLELIZE -std=c++11
+	CXXFLAGS += -msse2 -DEIGEN_DONT_PARALLELIZE -std=$(CXXSTD)
 	BOOST = ${BOOST_LIB}/libboost_program_options.a
 else
-	CXXFLAGS += -march=native -std=c++0x
+	CXXFLAGS += -march=native -std=$(CXXSTD) -fopenmp
 	BOOST = -L${BOOST_LIB} -lboost_program_options
 endif
 
@@ -39,10 +43,11 @@ debug: $(OBJ)
 flashpca: LDFLAGS = $(BOOST)
 flashpca: CXXFLAGS += -O3 -DNDEBUG -DVERSION=\"$(VERSION)\" \
    -funroll-loops -ftree-vectorize -ffast-math
-flashpca: flashpca.o randompca.o data.o util.o svdwide.o svdtall.o
+flashpca: $(OBJ)
 	$(CXX) $(CXXFLAGS) -o flashpca $^ $(LDFLAGS)
 
-# Can't statically linked with OMP enabled
+# Eigen's own parallelisation is disabled in the static build, but the
+# packed-genotype kernels still use OpenMP
 flashpca_x86-64: LDFLAGS = $(BOOST) -Wl,--whole-archive -lpthread -Wl,--no-whole-archive
 flashpca_x86-64: CXXFLAGS += -O3 -DNDEBUG -DVERSION=\"$(VERSION)\" \
    -funroll-loops -ftree-vectorize -ffast-math -static \

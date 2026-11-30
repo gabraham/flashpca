@@ -46,6 +46,13 @@ class SVDWideOnline
       unsigned int nops;
       unsigned int block_size;
       bool trace_done;
+      VectorXd tmp;
+
+      // Loads the kth block of SNPs, in packed form
+      PackedBlock load_block(unsigned int k);
+
+      // y = X X' * x, where x and y are n by ncol (column-major)
+      void xxt(const double *x, double *y, unsigned int ncol);
 
    public:
       SVDWideOnline(Data& dat_, unsigned int block_size_, int stand_method_,

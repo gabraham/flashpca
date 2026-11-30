@@ -111,6 +111,9 @@ headers and Boost headers and libraries on your system. The default values for t
       SPECTRA_INC=/opt/spectra
    ```
 
+ Recent versions of Boost need a more recent C++ standard than the default
+ (C++11), which can be set using `make all CXXSTD=c++14 ...`.
+
 ### Docker example
 
 Example of how to run flashpca in a [Docker container](docker.md)
@@ -147,6 +150,18 @@ To see all options
    ```bash
    ./flashpca --help 
    ```
+
+## Performance
+
+* flashpca uses all available cores by default; use `--numthreads` (or the
+   environment variable `OMP_NUM_THREADS`) to limit the number of threads. The
+   results don't depend on the number of threads.
+* The genotypes are kept in their packed PLINK form (4 genotypes per byte) and
+   are read in blocks, with the block size determined by `--memory` (in MB;
+   default 2048). When the entire bed file fits in one block it's only read
+   once; otherwise it's re-read from disk in each iteration, which is slower.
+   If you have the RAM, set `--memory` to a little more than the size of the
+   bed file.
 
 ## Output
 

@@ -11,6 +11,21 @@
 
 #include "data.h"
 
+#if defined(__unix__) || (defined(__APPLE__) && defined(__MACH__))
+#define FLASHPCA_HAVE_PREAD 1
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+// The bed file is read using at most this many threads, and only for reads
+// of at least this size
+#define MAX_READ_THREADS 4
+#define MIN_PARALLEL_READ_BYTES (8 * 1024 * 1024)
+
 Data::Data()
 {
    N = 0;
@@ -23,10 +38,18 @@ Data::Data()
    avg = NULL;
    verbose = false;
    use_preloaded_maf = false;
+   packed_start = 0;
+   packed_stop = 0;
+   packed_loaded = false;
+   fd = -1;
 }
 
 Data::~Data()
 {
+#ifdef FLASHPCA_HAVE_PREAD
+   if(fd >= 0)
+      close(fd);
+#endif
    if(visited)
       delete[] visited;
    if(tmp)
@@ -188,6 +211,10 @@ void Data::prepare()
       throw std::runtime_error(err);
    }
 
+#ifdef FLASHPCA_HAVE_PREAD
+   fd = open(geno_filename, O_RDONLY);
+#endif
+
    tmp = new unsigned char[np];
 
    // Allocate more than the sample size since data must take up whole bytes
@@ -196,6 +223,7 @@ void Data::prepare()
    avg = new double[nsnps](); 
    visited = new bool[nsnps]();
    X_meansd = MatrixXd::Zero(nsnps, 2); // TODO: duplication here with avg
+   X_sumsq = VectorXd::Zero(nsnps);
 
    scaled_geno_lookup = ArrayXXd::Zero(4, nsnps);
 
@@ -203,6 +231,188 @@ void Data::prepare()
       << geno_filename << " with " << (len + 3)
       << " bytes, " << N << " samples, " << nsnps 
       << " SNPs." << std::endl;
+}
+
+void Data::check_stand_method()
+{
+   if(!use_preloaded_maf && stand_method_x != STANDARDISE_BINOM
+      && stand_method_x != STANDARDISE_BINOM2)
+   {
+      std::string err = std::string("unknown standardisation method: ")
+	 + std::to_string(stand_method_x);
+      throw std::runtime_error(err);
+   }
+}
+
+// Computes the mean and standard deviation of SNP k from its packed
+// genotypes (unless they've been preloaded), and from them the standardised
+// value of each of the 4 possible PLINK genotype codes.
+//
+// Assumes that check_stand_method() has been called.
+void Data::snp_stats(unsigned int k, const unsigned char *bed)
+{
+   // The PLINK codes are (see decode_plink)
+   //    0: minor homozygous, dosage 2
+   //    1: missing
+   //    2: heterozygous, dosage 1
+   //    3: major homozygous, dosage 0
+   unsigned int counts[4];
+   bed_count(bed, N, counts);
+
+   double snp_avg, sd;
+
+   if(!use_preloaded_maf)
+   {
+      // Compute average per SNP, excluding missing values
+      const unsigned int ngood = N - counts[1];
+      snp_avg = (double)(counts[2] + 2ULL * counts[0]);
+      snp_avg /= ngood;
+
+      const double P = snp_avg / 2.0;
+      if(stand_method_x == STANDARDISE_BINOM)
+	 sd = sqrt(P * (1 - P));
+      else
+	 sd = sqrt(2.0 * P * (1 - P));
+
+      X_meansd(k, 0) = snp_avg;
+      X_meansd(k, 1) = sd;
+
+      // SNPs with no observed genotypes can't be standardised
+      if(ngood == 0)
+	 sd = 0;
+   }
+   else
+   {
+      snp_avg = X_meansd(k, 0);
+      sd = X_meansd(k, 1);
+   }
+
+   // scaled genotyped initialised to zero
+   if(sd > VAR_TOL)
+   {
+      // Note thet scaled values for the genotypes are stored based on
+      // the PLINK indexing rather than the actual dosage indexing,
+      // which lets us later just read the PLINK data and not have to
+      // convert the dosages.
+      //
+      // plink '3' -> actual dosage '0'
+      // plink '2' -> actual dosage '1'
+      // plink '0' -> actual dosage '2'
+      // plink '1' -> actual dosage '3' (NA)
+      const double g0 = (2 - snp_avg) / sd;
+      const double g2 = (1 - snp_avg) / sd;
+      const double g3 = (0 - snp_avg) / sd;
+      scaled_geno_lookup(3, k) = g3;
+      scaled_geno_lookup(2, k) = g2;
+      scaled_geno_lookup(0, k) = g0;
+      scaled_geno_lookup(1, k) = 0; // impute to average
+
+      X_sumsq(k) = counts[0] * (g0 * g0) + counts[2] * (g2 * g2)
+	 + counts[3] * (g3 * g3);
+   }
+   visited[k] = true;
+}
+
+// Reads len bytes of the bed file, starting at offset, into buf. Where
+// possible this is done with a few threads, since for large files that are
+// re-read in every iteration, copying the data out of the operating system's
+// cache takes a similar amount of time to the computation itself.
+bool Data::read_bytes(unsigned char *buf, unsigned long long offset,
+   size_t len)
+{
+#ifdef FLASHPCA_HAVE_PREAD
+   if(fd >= 0)
+   {
+      // Split large reads into a few contiguous pieces, one per thread
+      long npieces = 1;
+#ifdef _OPENMP
+      if(len >= MIN_PARALLEL_READ_BYTES)
+	 npieces = std::min(omp_get_max_threads(), MAX_READ_THREADS);
+#endif
+      const size_t piece = (len + npieces - 1) / npieces;
+      bool ok = true;
+
+      // The team isn't made smaller using num_threads(), since changing the
+      // number of threads from one parallel region to the next is slow
+      #pragma omp parallel for schedule(static, 1) reduction(&&: ok) \
+	 if(npieces > 1)
+      for(long c = 0 ; c < npieces ; c++)
+      {
+	 size_t pos = std::min(len, (size_t)c * piece);
+	 size_t left = std::min(piece, len - pos);
+	 while(left > 0)
+	 {
+	    const ssize_t r = pread(fd, buf + pos, left, offset + pos);
+	    if(r <= 0)
+	    {
+	       ok = false;
+	       break;
+	    }
+	    pos += r;
+	    left -= r;
+	 }
+      }
+      return ok;
+   }
+#endif
+
+   in.clear();
+   in.seekg(offset);
+   in.read((char*)buf, len);
+   return !in.fail();
+}
+
+// Reads a _contiguous_ block of SNPs [start, stop] at a time, in the packed
+// PLINK representation. The genotypes aren't unpacked; packed_block()
+// describes the standardised genotypes implicitly, through a 4-entry table
+// of standardised values for each SNP (see bedops.h).
+void Data::read_packed_block(unsigned int start_idx, unsigned int stop_idx)
+{
+   // The block is already in memory (e.g., there's only one block)
+   if(packed_loaded && packed_start == start_idx && packed_stop == stop_idx)
+      return;
+
+   check_stand_method();
+
+   const unsigned int actual_block_size = stop_idx - start_idx + 1;
+   const size_t len = (size_t)np * actual_block_size;
+
+   packed_loaded = false;
+   if(packed.size() < len)
+      packed.resize(len);
+
+   if(!read_bytes(packed.data(), 3 + np * start_idx, len))
+   {
+      std::string err = std::string("[Data::read_packed_block] Error reading ")
+	 + "SNPs " + std::to_string(start_idx) + " to "
+	 + std::to_string(stop_idx) + " from file " + geno_filename;
+      throw std::runtime_error(err);
+   }
+
+   packed_start = start_idx;
+   packed_stop = stop_idx;
+   packed_loaded = true;
+
+   // The first time we see each SNP, compute its mean/sd
+   const unsigned char *bed = packed.data();
+   #pragma omp parallel for schedule(static)
+   for(long j = 0 ; j < (long)actual_block_size ; j++)
+   {
+      const unsigned int k = start_idx + j;
+      if(!visited[k])
+	 snp_stats(k, bed + (size_t)j * np);
+   }
+}
+
+PackedBlock Data::packed_block() const
+{
+   PackedBlock blk;
+   blk.bed = packed.data();
+   blk.np = np;
+   blk.n = N;
+   blk.nsnps = packed_loaded ? packed_stop - packed_start + 1 : 0;
+   blk.lookup = scaled_geno_lookup.data() + 4 * (size_t)packed_start;
+   return blk;
 }
 
 // Reads a _contiguous_ block of SNPs [start, stop] at a time.
@@ -215,6 +425,7 @@ void Data::prepare()
 void Data::read_snp_block(unsigned int start_idx, unsigned int stop_idx,
    bool transpose, bool resize)
 {
+   check_stand_method();
    in.seekg(3 + np * start_idx);
 
    unsigned int actual_block_size = stop_idx - start_idx + 1;
@@ -249,82 +460,13 @@ void Data::read_snp_block(unsigned int start_idx, unsigned int stop_idx,
       // read raw genotypes
       in.read((char*)tmp, sizeof(char) * np);
 
-      // Compute average per SNP, excluding missing values
-      double snp_avg = 0;
-      unsigned int ngood = 0;
-
-      // We've seen this SNP, don't need to compute its average again
+      // If we've seen this SNP already, we don't need to compute its
+      // average again
       if(!visited[k])
-      {
-	 // decode the genotypes and convert to 0/1/2/NA
-	 decode_plink(tmp2, tmp, np);
-
-	 double P, sd;
-
-	 if(!use_preloaded_maf)
-	 {
-	    for(unsigned int i = 0 ; i < N ; i++)
-      	    {
-      	       double s = (double)tmp2[i];
-      	       if(tmp2[i] != PLINK_NA)
-      	       {
-      	          snp_avg += s;
-      	          ngood++;
-      	       }
-      	    }
-      	    snp_avg /= ngood;
-
-	    // Store the 4 possible standardised genotypes for each SNP
-	    P = snp_avg / 2.0;
-	    if(stand_method_x == STANDARDISE_BINOM)
-	       sd = sqrt(P * (1 - P));
-	    else if(stand_method_x == STANDARDISE_BINOM2)
-	       sd = sqrt(2.0 * P * (1 - P));
-	    else
-	    {
-	       std::string err = std::string("unknown standardisation method: ")
-		  + std::to_string(stand_method_x);
-	       throw std::runtime_error(err);
-	    }
-
-	    X_meansd(k, 0) = snp_avg;
-	    X_meansd(k, 1) = sd;
-	 }
-	 else
-	 {
-	    snp_avg = X_meansd(k, 0);
-	    sd = X_meansd(k, 1);
-	 }
-
-	 // scaled genotyped initialised to zero
-	 if(sd > VAR_TOL)
-	 {
-	    // Note thet scaled values for the genotypes are stored based on
-	    // the PLINK indexing rather than the actual dosage indexing,
-	    // which lets us later just read the PLINK data and not have to
-	    // convert the dosages.
-	    //
-	    // plink '3' -> actual dosage '0'
-	    // plink '2' -> actual dosage '1'
-	    // plink '0' -> actual dosage '2'
-	    // plink '1' -> actual dosage '3' (NA)
-	    //*                   plink BED           sparsnp
- 	    //* minor homozyous:  00 => numeric 0     10 => numeric 2
- 	    //* heterozygous:     10 => numeric 2     01 => numeric 1
- 	    //* major homozygous: 11 => numeric 3     00 => numeric 0
- 	    //* missing:          01 => numeric 1     11 => numeric 3
-	    scaled_geno_lookup(3, k) = (0 - snp_avg) / sd;
-	    scaled_geno_lookup(2, k) = (1 - snp_avg) / sd;
-	    scaled_geno_lookup(0, k) = (2 - snp_avg) / sd;
-	    scaled_geno_lookup(1, k) = 0; // impute to average
-	 }
-	 visited[k] = true;
-      }
+	 snp_stats(k, tmp);
 
       // Unpack the genotypes, but don't convert to 0/1/2/NA, keep in
       // original format (see comments for decode_plink).
-      // There is a bit of waste here in the first time the SNP is visited, as
-      // we unpack the data twice, once with decoding and once without.
       decode_plink_simple(tmp2, tmp, np);
 
       for(unsigned int i = 0 ; i < N ; i++)

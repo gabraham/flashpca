@@ -20,6 +20,7 @@
 #include <Eigen/Eigen>
 
 #include "util.h"
+#include "bedops.h"
 
 #define PACK_DENSITY 4
 #define PLINK_NA 3
@@ -62,6 +63,11 @@ class Data {
       
       MatrixXd X, Y;
       MatrixXd X_meansd;
+
+      // Sum of squares of the standardised genotypes for each SNP, available
+      // once the SNP has been read
+      VectorXd X_sumsq;
+
       unsigned int N, p, K;
       unsigned long long len, np;
       unsigned int nsnps;
@@ -82,6 +88,14 @@ class Data {
       void read_bed(bool transpose);
       void read_snp_block(unsigned int start_idx, unsigned int stop_idx,
 	 bool transpose, bool resize);
+
+      // Reads a contiguous block of SNPs [start_idx, stop_idx] in their
+      // packed PLINK representation (2 bits per genotype), without
+      // unpacking them into X.
+      void read_packed_block(unsigned int start_idx, unsigned int stop_idx);
+
+      // The block that was most recently read by read_packed_block
+      PackedBlock packed_block() const;
       void get_size();
       void read_pheno(const char *filename, unsigned int firstcol);
       void read_plink_bim(const char *filename);
@@ -98,6 +112,21 @@ class Data {
 
       // the standardised values for the 3 genotypes + NA, for each SNP
       ArrayXXd scaled_geno_lookup;
+
+      // the packed genotypes for the block of SNPs [packed_start,
+      // packed_stop]
+      std::vector<unsigned char> packed;
+      unsigned int packed_start, packed_stop;
+      bool packed_loaded;
+
+      // file descriptor for reading the bed file in parallel, where supported
+      int fd;
+
+      bool read_bytes(unsigned char *buf, unsigned long long offset,
+	 size_t len);
+
+      void check_stand_method();
+      void snp_stats(unsigned int k, const unsigned char *bed);
 };
 
 NamedMatrixWrapper read_MAF(

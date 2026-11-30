@@ -1,3 +1,11 @@
+Unreleased
+* Much faster PCA/SCCA/projection/checking on PLINK data: the matrix products
+  are computed directly on the packed genotypes (using AVX2 where the CPU
+  supports it) and are multi-threaded with OpenMP
+* All available cores are used by default (see --numthreads)
+* The block size derived from --memory now refers to packed genotypes, so far
+  more SNPs fit in a block
+
 Version 2.0
 15-Dec-2016
 * New algorithm for PCA

@@ -190,16 +190,14 @@ void RandomPCA::pca_fast(Data& dat, unsigned int block_size,
       d = eigs.eigenvalues().array() / div;
       if(do_loadings)
       {
-         V = MatrixXd::Zero(dat.nsnps, U.cols());
          verbose && STDOUT << "Computing loadings" << std::endl;
-         VectorXd v(dat.nsnps);
+
+         // One pass over the data for all of the loadings
+         V = op.crossprod2(U);
          for(unsigned int j = 0 ; j < U.cols() ; j++)
          {
-	    verbose && STDOUT << "loading " << j << std::endl;
-            VectorXd u = U.col(j);
-            op.crossprod(u.data(), v.data());
             double s = d(j);
-            V.col(j) = v * (1.0 / sqrt(s)) / sqrt(div);
+            V.col(j) = V.col(j) * (1.0 / sqrt(s)) / sqrt(div);
          }
       }
       trace = op.trace / div;

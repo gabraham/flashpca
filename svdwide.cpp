@@ -1,14 +1,56 @@
 
 #include "svdwide.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+// y = X X' * x
+//
+// Eigen doesn't parallelise matrix-vector products, so when there are several
+// threads we split them up ourselves: X' x over the columns of X, and X t
+// over the rows of X.
 void SVDWide::perform_op(const double *x_in, double* y_out)
 {
    Map<const VectorXd> x(x_in, n);
    Map<VectorXd> y(y_out, n);
    verbose && STDOUT << timestamp() << "Matrix operation "
       << nops << std::endl;
-   y.noalias() = mat * (mat.transpose() * x);
    nops++;
+
+#ifdef _OPENMP
+   if(omp_get_max_threads() > 1)
+   {
+      const Index p = mat.cols();
+      const Index col_chunk = 64, row_chunk = 1024;
+      const Index ncol_chunks = (p + col_chunk - 1) / col_chunk;
+      const Index nrow_chunks = ((Index)n + row_chunk - 1) / row_chunk;
+      VectorXd t(p);
+
+      #pragma omp parallel
+      {
+	 #pragma omp for schedule(static)
+	 for(Index k = 0 ; k < ncol_chunks ; k++)
+	 {
+	    const Index j = k * col_chunk;
+	    const Index len = std::min(col_chunk, p - j);
+	    t.segment(j, len).noalias()
+	       = mat.middleCols(j, len).transpose() * x;
+	 }
+
+	 #pragma omp for schedule(static)
+	 for(Index k = 0 ; k < nrow_chunks ; k++)
+	 {
+	    const Index i = k * row_chunk;
+	    const Index len = std::min(row_chunk, (Index)n - i);
+	    y.segment(i, len).noalias() = mat.middleRows(i, len) * t;
+	 }
+      }
+      return;
+   }
+#endif
+
+   y.noalias() = mat * (mat.transpose() * x);
 }
 
 SVDWideOnline::~SVDWideOnline()
@@ -17,103 +59,59 @@ SVDWideOnline::~SVDWideOnline()
    delete[] stop;
 }
 
-// y = X X' * x
-void SVDWideOnline::perform_op(const double *x_in, double* y_out)
+// Loads the kth block of SNPs, in packed form. If there's only one block, it
+// stays in memory and isn't read again.
+PackedBlock SVDWideOnline::load_block(unsigned int k)
 {
-   Map<const VectorXd> x(x_in, n);
-   Map<VectorXd> y(y_out, n);
-   unsigned int actual_block_size;
+#ifdef RENV
+   Rcpp::checkUserInterrupt();
+#endif
+   verbose && STDOUT << timestamp() << "Reading block " <<
+      k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
+   dat.read_packed_block(start[k], stop[k]);
+   return dat.packed_block();
+}
 
+// y = X X' * x, where x and y are n by ncol (column-major)
+//
+// The products are computed directly on the packed genotypes, see bedops.cpp
+void SVDWideOnline::xxt(const double *x, double *y, unsigned int ncol)
+{
    verbose && STDOUT << timestamp()
       << "Matrix operation " << nops << std::endl;
 
-   actual_block_size = stop[0] - start[0] + 1;
+   std::fill(y, y + (size_t)n * ncol, 0.0);
 
-   // If we only have one block, keep it in memory instead of reading it
-   // over again
-   if(nblocks > 1 || nops == 1)
+   for(unsigned int k = 0 ; k < nblocks ; k++)
    {
-      dat.read_snp_block(start[0], stop[0], false, false);
-     verbose && STDOUT << timestamp() << "Reading block " <<
-	 0 << " (" << start[0] << ", " << stop[0]
-	 << ")"  << std::endl;
-   }
+      const PackedBlock blk = load_block(k);
+      tmp.resize(blk.nsnps);
 
-   y.noalias() = dat.X.leftCols(actual_block_size) *
-      (dat.X.leftCols(actual_block_size).transpose() * x);
-   if(!trace_done)
-      trace = dat.X.leftCols(actual_block_size).array().square().sum();
+      for(unsigned int j = 0 ; j < ncol ; j++)
+      {
+	 bed_crossprod(blk, x + (size_t)j * n, tmp.data());
+	 bed_prod_add(blk, tmp.data(), y + (size_t)j * n);
+      }
 
-   // If there's only one block, this loop doesn't run anyway
-   for(unsigned int k = 1 ; k < nblocks ; k++)
-   {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      y.noalias() = y + dat.X.leftCols(actual_block_size) *
-	 (dat.X.leftCols(actual_block_size).transpose() * x);
       if(!trace_done)
-	 trace += dat.X.leftCols(actual_block_size).array().square().sum();
+	 trace += dat.X_sumsq.segment(start[k], blk.nsnps).sum();
    }
 
-   if(!trace_done)
-      trace_done = true;
-
+   trace_done = true;
    nops++;
+}
+
+// y = X X' * x
+void SVDWideOnline::perform_op(const double *x_in, double* y_out)
+{
+   xxt(x_in, y_out, 1);
 }
 
 // y = X X' * x
 MatrixXd SVDWideOnline::perform_op_mat(const MatrixXd x)
 {
-   unsigned int actual_block_size;
-
-   verbose && STDOUT << timestamp()
-      << "Matrix operation " << nops << std::endl;
-
-   actual_block_size = stop[0] - start[0] + 1;
-
-   // If we only have one block, keep it in memory instead of reading it
-   // over again
-   if(nblocks > 1 || nops == 1)
-   {
-      dat.read_snp_block(start[0], stop[0], false, false);
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 0 << " (" << start[0] << ", " << stop[0]
-	 << ")"  << std::endl;
-   }
-
    MatrixXd Y(n, x.cols());
-   Y.noalias() = dat.X.leftCols(actual_block_size) *
-      (dat.X.leftCols(actual_block_size).transpose() * x);
-   if(!trace_done)
-      trace = dat.X.leftCols(actual_block_size).array().square().sum();
-
-   // If there's only one block, this loop doesn't run anyway
-   for(unsigned int k = 1 ; k < nblocks ; k++)
-   {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      Y.noalias() = Y + dat.X.leftCols(actual_block_size) *
-	 (dat.X.leftCols(actual_block_size).transpose() * x);
-      if(!trace_done)
-	 trace += dat.X.leftCols(actual_block_size).array().square().sum();
-   }
-
-   if(!trace_done)
-      trace_done = true;
-
-   nops++;
+   xxt(x.data(), Y.data(), x.cols());
    return Y;
 }
 
@@ -121,33 +119,13 @@ MatrixXd SVDWideOnline::perform_op_mat(const MatrixXd x)
 // Note: size of x must be number of samples, size y must be number of SNPs
 void SVDWideOnline::crossprod(double *x_in, double *y_out)
 {
-   Map<VectorXd> x(x_in, n);
-   Map<VectorXd> y(y_out, p);
-   unsigned int actual_block_size = stop[0] - start[0] + 1;
-
    verbose && STDOUT << timestamp()
       << "Matrix operation " << nops << std::endl;
 
-   dat.read_snp_block(start[0], stop[0], false, false);
-   verbose && STDOUT << timestamp() << "Reading block " <<
-      0 << " (" << start[0] << ", " << stop[0]
-      << ")"  << std::endl;
-
-   y.segment(start[0], actual_block_size) 
-      = dat.X.leftCols(actual_block_size).transpose() * x;
-
-   for(unsigned int k = 1 ; k < nblocks ; k++)
+   for(unsigned int k = 0 ; k < nblocks ; k++)
    {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      y.segment(start[k], actual_block_size)
-	 = dat.X.leftCols(actual_block_size).transpose() * x;
+      const PackedBlock blk = load_block(k);
+      bed_crossprod(blk, x_in, y_out + start[k]);
    }
    nops++;
 }
@@ -156,32 +134,16 @@ void SVDWideOnline::crossprod(double *x_in, double *y_out)
 // Note: size of x must be number of samples, size y must number of SNPs
 MatrixXd SVDWideOnline::crossprod2(const MatrixXd& x)
 {
-   unsigned int actual_block_size = stop[0] - start[0] + 1;
-
    verbose && STDOUT << timestamp()
       << "Matrix operation " << nops << std::endl;
 
-   dat.read_snp_block(start[0], stop[0], false, false);
-   verbose && STDOUT << timestamp() << "Reading block " <<
-      0 << " (" << start[0] << ", " << stop[0]
-      << ")"  << std::endl;
-
    MatrixXd Y(p, x.cols());
-   Y.middleRows(start[0], actual_block_size) =
-      dat.X.leftCols(actual_block_size).transpose() * x;
 
-   for(unsigned int k = 1 ; k < nblocks ; k++)
+   for(unsigned int k = 0 ; k < nblocks ; k++)
    {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      Y.middleRows(start[k], actual_block_size) =
-	 dat.X.leftCols(actual_block_size).transpose() * x;
+      const PackedBlock blk = load_block(k);
+      for(unsigned int j = 0 ; j < x.cols() ; j++)
+	 bed_crossprod(blk, x.col(j).data(), Y.col(j).data() + start[k]);
    }
    nops++;
    return Y;
@@ -192,35 +154,15 @@ MatrixXd SVDWideOnline::crossprod2(const MatrixXd& x)
 // size of y must be the number of samples
 void SVDWideOnline::prod(double *x_in, double *y_out)
 {
-   Map<VectorXd> x(x_in, p);
-   Map<VectorXd> y(y_out, n);
-   unsigned int actual_block_size = stop[0] - start[0] + 1;
-
    verbose && STDOUT << timestamp()
       << "Matrix operation " << nops << std::endl;
 
-   dat.read_snp_block(start[0], stop[0], false, false);
-   verbose && STDOUT << timestamp() << "Reading block " <<
-      0 << " (" << start[0] << ", " << stop[0]
-      << ")"  << std::endl;
+   std::fill(y_out, y_out + n, 0.0);
 
-   y.noalias() =
-      dat.X.leftCols(actual_block_size)
-      * x.segment(start[0], actual_block_size);
-
-   for(unsigned int k = 1 ; k < nblocks ; k++)
+   for(unsigned int k = 0 ; k < nblocks ; k++)
    {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      y.noalias() =
-	 y + dat.X.leftCols(actual_block_size)
-	 * x.segment(start[k], actual_block_size);
+      const PackedBlock blk = load_block(k);
+      bed_prod_add(blk, x_in + start[k], y_out);
    }
    nops++;
 }
@@ -228,81 +170,28 @@ void SVDWideOnline::prod(double *x_in, double *y_out)
 // return Y = X * X' * x where x is a matrix (despite x being lower case)
 MatrixXd SVDWideOnline::perform_op_multi(const MatrixXd& x)
 {
-   unsigned int actual_block_size;
-
-   verbose && STDOUT << timestamp()
-      << "Matrix operation " << nops << std::endl;
-
-   actual_block_size = stop[0] - start[0] + 1;
-
-   // If we only have one block, keep it in memory instead of reading it
-   // over again
-   if(nblocks > 1 || nops == 1)
-   {
-      dat.read_snp_block(start[0], stop[0], false, false);
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 0 << " (" << start[0] << ", " << stop[0]
-	 << ")"  << std::endl;
-   }
-
-   MatrixXd Y = dat.X.leftCols(actual_block_size) *
-      (dat.X.leftCols(actual_block_size).transpose() * x);
-   if(!trace_done)
-      trace = dat.X.leftCols(actual_block_size).array().square().sum();
-
-   // If there's only one block, this loop doesn't run anyway
-   for(unsigned int k = 1 ; k < nblocks ; k++)
-   {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      Y.noalias() = Y + dat.X.leftCols(actual_block_size) *
-	 (dat.X.leftCols(actual_block_size).transpose() * x);
-      if(!trace_done)
-	 trace += dat.X.leftCols(actual_block_size).array().square().sum();
-   }
-
-   nops++;
-   if(!trace_done)
-      trace_done = true;
-
+   MatrixXd Y(n, x.cols());
+   xxt(x.data(), Y.data(), x.cols());
    return Y;
 }
 
 // Like Y = x' * X, where X is genotypes, x is a matrix
 MatrixXd SVDWideOnline::prod2(const MatrixXd& x)
 {
-   unsigned int actual_block_size = stop[0] - start[0] + 1;
-
    verbose && STDOUT << timestamp()
       << "Matrix operation " << nops << std::endl;
 
-   dat.read_snp_block(start[0], stop[0], false, false);
-   verbose && STDOUT << timestamp() << "Reading block " <<
-      0 << " (" << start[0] << ", " << stop[0]
-      << ")"  << std::endl;
-
    MatrixXd Y(x.cols(), p);
-   Y.middleCols(start[0], actual_block_size) =
-      x.transpose() * dat.X.leftCols(actual_block_size);
 
-   for(unsigned int k = 1 ; k < nblocks ; k++)
+   for(unsigned int k = 0 ; k < nblocks ; k++)
    {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      Y.middleCols(start[k], actual_block_size) =
-	 x.transpose() * dat.X.leftCols(actual_block_size);
+      const PackedBlock blk = load_block(k);
+      tmp.resize(blk.nsnps);
+      for(unsigned int j = 0 ; j < x.cols() ; j++)
+      {
+	 bed_crossprod(blk, x.col(j).data(), tmp.data());
+	 Y.row(j).segment(start[k], blk.nsnps) = tmp.transpose();
+      }
    }
    nops++;
    return Y;
@@ -311,34 +200,17 @@ MatrixXd SVDWideOnline::prod2(const MatrixXd& x)
 // Like Y = X * x, where X is genotypes, x is a matrix
 MatrixXd SVDWideOnline::prod3(const MatrixXd& x)
 {
-   unsigned int actual_block_size = stop[0] - start[0] + 1;
-
    verbose && STDOUT << timestamp()
       << "Matrix operation " << nops << std::endl;
 
-   dat.read_snp_block(start[0], stop[0], false, false);
-   verbose && STDOUT << timestamp() << "Reading block " <<
-      0 << " (" << start[0] << ", " << stop[0]
-      << ")"  << std::endl;
+   MatrixXd Y = MatrixXd::Zero(n, x.cols());
 
-   MatrixXd Y = dat.X.leftCols(actual_block_size) 
-      * x.middleRows(start[0], actual_block_size);
-
-   for(unsigned int k = 1 ; k < nblocks ; k++)
+   for(unsigned int k = 0 ; k < nblocks ; k++)
    {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      verbose && STDOUT << timestamp() << "Reading block " <<
-	 k << " (" << start[k] << ", " << stop[k] << ")"  << std::endl;
-      actual_block_size = stop[k] - start[k] + 1;
-      dat.read_snp_block(start[k], stop[k], false, false);
-      //TODO: Kahan summation better here?
-      Y.noalias() =
-	 Y + dat.X.leftCols(actual_block_size) 
-	 * x.middleRows(start[k], actual_block_size);
+      const PackedBlock blk = load_block(k);
+      for(unsigned int j = 0 ; j < x.cols() ; j++)
+	 bed_prod_add(blk, x.col(j).data() + start[k], Y.col(j).data());
    }
    nops++;
    return Y;
 }
-

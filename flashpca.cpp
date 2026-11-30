@@ -22,6 +22,10 @@
 #include "data.h"
 #include "randompca.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 using namespace Eigen;
 namespace po = boost::program_options;
 
@@ -47,7 +51,8 @@ int main(int argc, char * argv[])
       ("memory,m", po::value<int>(), "size of block, in MB")
       ("blocksize,b", po::value<int>(),
 	 "size of block for, in number of SNPs")
-      ("numthreads,n", po::value<int>(), "set number of OpenMP threads")
+      ("numthreads,n", po::value<int>(),
+	 "set number of OpenMP threads (default: all available)")
       ("seed", po::value<long>(), "set random seed")
       ("bed", po::value<std::string>(), "PLINK bed file")
       ("bim", po::value<std::string>(), "PLINK bim file")
@@ -269,9 +274,19 @@ int main(int argc, char * argv[])
       }
    }
 
-   int num_threads = 1;
+   // By default, use as many threads as OpenMP will let us (which can be
+   // controlled using the environment variable OMP_NUM_THREADS)
+   int num_threads = 0;
    if(vm.count("numthreads"))
+   {
       num_threads = vm["numthreads"].as<int>();
+      if(num_threads < 1)
+      {
+	 std::cerr << "Error: --numthreads can't be less than 1"
+	    << std::endl;
+	 return EXIT_FAILURE;
+      }
+   }
 
    long seed = 1L;
    if(vm.count("seed"))
@@ -569,11 +584,14 @@ int main(int argc, char * argv[])
    std::cout << timestamp() << "Start flashpca (version " << VERSION
       << ")" << std::endl;
 #ifdef _OPENMP
-#ifdef _EIGEN_HAS_OPENMP
-   omp_set_num_threads(num_threads);
-   std::cout << timestamp() << "Using " << num_threads
+   if(num_threads > 0)
+      omp_set_num_threads(num_threads);
+   std::cout << timestamp() << "Using " << omp_get_max_threads()
       << " OpenMP threads" << std::endl;
-#endif
+#else
+   if(num_threads > 1)
+      std::cout << timestamp() << "Warning: flashpca was compiled without "
+	 << "OpenMP support, ignoring --numthreads" << std::endl;
 #endif
 
    try
@@ -636,9 +654,10 @@ int main(int argc, char * argv[])
       long long mem = (long long)memory * 1048576;
 
       // Memory required:
-      // 0. block of SNPs: block_size * N (N=#samples), not counted here
+      // 0. block of SNPs, in packed form (4 genotypes per byte):
+      //	 block_size * N / 4 (N=#samples), not counted here
       // 1. Average + stdev for each SNP, twice (...)
-      // 2. Scaled genotypes for each SNP
+      // 2. Scaled genotypes + sum of squares for each SNP
       // 3. N * ndim left eigenvectors U
       // 4. p * ndim right eigenvectors V (if computing loadings)
       // 5. N/4-sized char buffer + N sized char buffer for, round up to 2x
@@ -648,7 +667,7 @@ int main(int argc, char * argv[])
 	 //block_size = mem / ((double)data.N * 8.0);
 	 long long mem_req_bytes =
 	      2 * (long long)data.nsnps * 8 * 2			 // avg+stdev
-	    + 3 * (long long)data.nsnps * 8			 // genotypes
+	    + 5 * (long long)data.nsnps * 8			 // genotypes
 	    + (long long) data.N * n_dim * 8			 // left eigenvectors U
 	    + (do_loadings ? data.nsnps * n_dim * 8 : 0) // eigenvectors V
 	    + 2 * data.N				 // PLINK buffers
@@ -673,7 +692,10 @@ int main(int argc, char * argv[])
 	    " bytes, leaving " << mem_remain_bytes
 	    << " bytes for SNP blocks" << std::endl;
 
-	 block_size = (unsigned int)floor(mem_remain_bytes / ((double)data.N * 8.0));
+	 // Each SNP in a block takes up N/4 bytes for the packed genotypes,
+	 // plus 8 bytes of workspace
+	 block_size = (unsigned int)fminl(data.nsnps,
+	    floor(mem_remain_bytes / ((double)data.np + 8.0)));
 	 if(block_size < 1)
 	 {
 	    std::cerr <<
@@ -686,7 +708,7 @@ int main(int argc, char * argv[])
       block_size = fminl(block_size, data.nsnps);
 
       std::cout << timestamp() << "blocksize: " << block_size
-	 << " (" << (long long)block_size * 8 * data.N
+	 << " (" << (long long)block_size * data.np
 	 << " bytes per block)" << std::endl;
 
       ////////////////////////////////////////////////////////////////////////////////
