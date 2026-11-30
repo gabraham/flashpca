@@ -3,3 +3,4 @@
 flashpca
 flashpca_x86-64
 tests/test_bedops
+tests/test_bedops_generic

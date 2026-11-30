@@ -83,6 +83,9 @@ On Mac:
 * Eigen, as above
 * Spectra, as above
 * clang C++ compiler
+* Optional, for multi-threading: libomp (`brew install libomp`). The Makefile
+   uses it if Homebrew has it installed (or set `LIBOMP` to where it is);
+   without it flashpca runs on a single thread.
 
 ### To install
 

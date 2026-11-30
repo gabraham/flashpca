@@ -38,6 +38,13 @@
 #include <immintrin.h>
 #endif
 
+// NEON is part of the baseline of 64-bit ARM, so there is nothing to detect
+#if !defined(BEDOPS_GENERIC) && defined(__aarch64__) \
+   && (defined(__GNUC__) || defined(__clang__))
+#define BEDOPS_NEON 1
+#include <arm_neon.h>
+#endif
+
 #if defined(__GNUC__) || defined(__clang__)
 #define BEDOPS_PREFETCH(p) __builtin_prefetch((p), 0, 3)
 #else
@@ -354,6 +361,183 @@ const bool have_avx2 = false;
 
 #endif // BEDOPS_X86
 
+////////////////////////////////////////////////////////////////////////////////
+// NEON kernels (64-bit ARM)
+
+#ifdef BEDOPS_NEON
+
+// A NEON register holds two doubles, i.e., the values for the two genotypes
+// in half of a packed byte. For one SNP, this is the table of those pairs
+// for each of the 16 possible half-bytes.
+struct PairTable {
+   double v[16][2];
+
+   inline void set(const double *W)
+   {
+      for(unsigned int c1 = 0 ; c1 < 4 ; c1++)
+      {
+	 for(unsigned int c0 = 0 ; c0 < 4 ; c0++)
+	 {
+	    v[c0 | (c1 << 2)][0] = W[c0];
+	    v[c0 | (c1 << 2)][1] = W[c1];
+	 }
+      }
+   }
+
+   inline float64x2_t lo(unsigned int B) const { return vld1q_f64(v[B & 15]); }
+   inline float64x2_t hi(unsigned int B) const { return vld1q_f64(v[B >> 4]); }
+};
+
+// Tiles shorter than this aren't worth setting up the tables for. The
+// choice only depends on the data, never on the number of threads.
+const size_t NEON_MIN_TILE = 32;
+
+void dot_tile_neon(const PackedBlock& blk, unsigned int j0,
+   unsigned int j1, size_t b0, size_t b1, const double *x, double *acc)
+{
+   const size_t np = blk.np;
+   unsigned int j = j0;
+
+   for( ; j + 4 <= j1 ; j += 4)
+   {
+      const unsigned char *g0 = blk.bed + (size_t)j * np;
+      const unsigned char *g1 = g0 + np, *g2 = g1 + np, *g3 = g2 + np;
+      const double *L = blk.lookup + 4 * (size_t)j;
+      double *a = acc + 4 * (size_t)(j - j0);
+      PairTable T0, T1, T2, T3;
+
+      if(j + 4 * PREFETCH_SNPS + 4 <= j1)
+      {
+	 const unsigned char *gp = g0 + 4 * PREFETCH_SNPS * np;
+	 for(unsigned int k = 0 ; k < 4 ; k++)
+	    prefetch_tile(gp + k * np, b0, b1);
+      }
+
+      T0.set(L);
+      T1.set(L + 4);
+      T2.set(L + 8);
+      T3.set(L + 12);
+      float64x2_t a0l = vld1q_f64(a), a0h = vld1q_f64(a + 2);
+      float64x2_t a1l = vld1q_f64(a + 4), a1h = vld1q_f64(a + 6);
+      float64x2_t a2l = vld1q_f64(a + 8), a2h = vld1q_f64(a + 10);
+      float64x2_t a3l = vld1q_f64(a + 12), a3h = vld1q_f64(a + 14);
+
+      for(size_t b = b0 ; b < b1 ; b++)
+      {
+	 const float64x2_t xl = vld1q_f64(x + 4 * b);
+	 const float64x2_t xh = vld1q_f64(x + 4 * b + 2);
+	 const unsigned int B0 = g0[b], B1 = g1[b], B2 = g2[b], B3 = g3[b];
+	 a0l = vfmaq_f64(a0l, T0.lo(B0), xl);
+	 a0h = vfmaq_f64(a0h, T0.hi(B0), xh);
+	 a1l = vfmaq_f64(a1l, T1.lo(B1), xl);
+	 a1h = vfmaq_f64(a1h, T1.hi(B1), xh);
+	 a2l = vfmaq_f64(a2l, T2.lo(B2), xl);
+	 a2h = vfmaq_f64(a2h, T2.hi(B2), xh);
+	 a3l = vfmaq_f64(a3l, T3.lo(B3), xl);
+	 a3h = vfmaq_f64(a3h, T3.hi(B3), xh);
+      }
+
+      vst1q_f64(a, a0l);
+      vst1q_f64(a + 2, a0h);
+      vst1q_f64(a + 4, a1l);
+      vst1q_f64(a + 6, a1h);
+      vst1q_f64(a + 8, a2l);
+      vst1q_f64(a + 10, a2h);
+      vst1q_f64(a + 12, a3l);
+      vst1q_f64(a + 14, a3h);
+   }
+
+   for( ; j < j1 ; j++)
+   {
+      const unsigned char *g = blk.bed + (size_t)j * np;
+      double *a = acc + 4 * (size_t)(j - j0);
+      PairTable T;
+      T.set(blk.lookup + 4 * (size_t)j);
+      float64x2_t al = vld1q_f64(a), ah = vld1q_f64(a + 2);
+
+      for(size_t b = b0 ; b < b1 ; b++)
+      {
+	 const unsigned int B = g[b];
+	 al = vfmaq_f64(al, T.lo(B), vld1q_f64(x + 4 * b));
+	 ah = vfmaq_f64(ah, T.hi(B), vld1q_f64(x + 4 * b + 2));
+      }
+
+      vst1q_f64(a, al);
+      vst1q_f64(a + 2, ah);
+   }
+}
+
+// (the same additions, in the same order, as axpy_tile_generic, so the two
+// give identical results)
+void axpy_tile_neon(const PackedBlock& blk, size_t b0, size_t b1,
+   const double *t, double *y)
+{
+   const unsigned int p = blk.nsnps;
+   const size_t np = blk.np;
+   unsigned int j = 0;
+
+   for( ; j + 4 <= p ; j += 4)
+   {
+      const unsigned char *g0 = blk.bed + (size_t)j * np;
+      const unsigned char *g1 = g0 + np, *g2 = g1 + np, *g3 = g2 + np;
+      const double *L = blk.lookup + 4 * (size_t)j;
+      double W0[4], W1[4], W2[4], W3[4];
+      PairTable T0, T1, T2, T3;
+
+      if(j + 4 * PREFETCH_SNPS + 4 <= p)
+      {
+	 const unsigned char *gp = g0 + 4 * PREFETCH_SNPS * np;
+	 for(unsigned int k = 0 ; k < 4 ; k++)
+	    prefetch_tile(gp + k * np, b0, b1);
+      }
+
+      for(unsigned int c = 0 ; c < 4 ; c++)
+      {
+	 W0[c] = L[c] * t[j];
+	 W1[c] = L[4 + c] * t[j + 1];
+	 W2[c] = L[8 + c] * t[j + 2];
+	 W3[c] = L[12 + c] * t[j + 3];
+      }
+      T0.set(W0);
+      T1.set(W1);
+      T2.set(W2);
+      T3.set(W3);
+
+      for(size_t b = b0 ; b < b1 ; b++)
+      {
+	 const unsigned int B0 = g0[b], B1 = g1[b], B2 = g2[b], B3 = g3[b];
+	 double *yb = y + 4 * b;
+	 const float64x2_t vl = vaddq_f64(
+	    vaddq_f64(T0.lo(B0), T1.lo(B1)), vaddq_f64(T2.lo(B2), T3.lo(B3)));
+	 const float64x2_t vh = vaddq_f64(
+	    vaddq_f64(T0.hi(B0), T1.hi(B1)), vaddq_f64(T2.hi(B2), T3.hi(B3)));
+	 vst1q_f64(yb, vaddq_f64(vld1q_f64(yb), vl));
+	 vst1q_f64(yb + 2, vaddq_f64(vld1q_f64(yb + 2), vh));
+      }
+   }
+
+   for( ; j < p ; j++)
+   {
+      const unsigned char *g = blk.bed + (size_t)j * np;
+      const double *L = blk.lookup + 4 * (size_t)j;
+      double W[4];
+      PairTable T;
+      for(unsigned int c = 0 ; c < 4 ; c++)
+	 W[c] = L[c] * t[j];
+      T.set(W);
+
+      for(size_t b = b0 ; b < b1 ; b++)
+      {
+	 const unsigned int B = g[b];
+	 double *yb = y + 4 * b;
+	 vst1q_f64(yb, vaddq_f64(vld1q_f64(yb), T.lo(B)));
+	 vst1q_f64(yb + 2, vaddq_f64(vld1q_f64(yb + 2), T.hi(B)));
+      }
+   }
+}
+
+#endif // BEDOPS_NEON
+
 inline void dot_tile(const PackedBlock& blk, unsigned int j0,
    unsigned int j1, size_t b0, size_t b1, const double *x, double *acc)
 {
@@ -361,6 +545,13 @@ inline void dot_tile(const PackedBlock& blk, unsigned int j0,
    if(have_avx2)
    {
       dot_tile_avx2(blk, j0, j1, b0, b1, x, acc);
+      return;
+   }
+#endif
+#ifdef BEDOPS_NEON
+   if(b1 - b0 >= NEON_MIN_TILE)
+   {
+      dot_tile_neon(blk, j0, j1, b0, b1, x, acc);
       return;
    }
 #endif
@@ -377,6 +568,13 @@ inline void axpy_tile(const PackedBlock& blk, size_t b0, size_t b1,
       return;
    }
 #endif
+#ifdef BEDOPS_NEON
+   if(b1 - b0 >= NEON_MIN_TILE)
+   {
+      axpy_tile_neon(blk, b0, b1, t, y);
+      return;
+   }
+#endif
    axpy_tile_generic(blk, b0, b1, t, y);
 }
 
@@ -384,7 +582,11 @@ inline void axpy_tile(const PackedBlock& blk, size_t b0, size_t b1,
 
 const char* bed_kernel_name()
 {
+#ifdef BEDOPS_NEON
+   return "NEON";
+#else
    return have_avx2 ? "AVX2" : "generic";
+#endif
 }
 
 // Y = X' [x_1, ..., x_k]
