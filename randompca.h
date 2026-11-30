@@ -107,7 +107,7 @@ class RandomPCA {
 	    unsigned int block_size, MatrixXd &V);
       void zca_whiten(bool transpose);
       void ucca(MatrixXd &X, MatrixXd &Y);
-      void ucca(Data &dat);
+      void ucca(Data &data, unsigned int block_size=0);
       void check(Data& dat, unsigned int block_size,
 	    std::string evec_file, std::string eval_file);
       void check(Data& dat, unsigned int block_size,

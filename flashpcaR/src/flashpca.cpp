@@ -516,9 +516,6 @@ List ucca_internal(
    try{
       ThreadGuard threads;
 
-      Eigen::MatrixXd Xm = X;
-      Eigen::MatrixXd Ym = Y;
-
       RandomPCA rpca;
       rpca.stand_method_x = stand_x;
       rpca.stand_method_y = stand_y;
@@ -527,7 +524,32 @@ List ucca_internal(
       NumericVector X_mean(0);
       NumericVector X_sd(0);
 
-      rpca.ucca(Xm, Ym);
+      // A matrix of genotypes is packed and analysed like PLINK data
+      bool packed = false;
+      Data data;
+      if(stand_x == STANDARDISE_BINOM || stand_x == STANDARDISE_BINOM2)
+      {
+	 std::vector<unsigned char> bed;
+	 packed = pack_dosages(X.data(), X.rows(), X.cols(), bed);
+	 if(packed)
+	 {
+	    data.verbose = verbose;
+	    data.stand_method_x = stand_x;
+	    data.set_packed(bed, X.rows(), X.cols());
+	    data.Y = Y;
+	 }
+      }
+
+      if(packed)
+      {
+	 rpca.ucca(data);
+      }
+      else
+      {
+	 Eigen::MatrixXd Xm = X;
+	 Eigen::MatrixXd Ym = Y;
+	 rpca.ucca(Xm, Ym);
+      }
       
       NumericMatrix U(wrap(rpca.U));
       NumericMatrix P(wrap(rpca.Px));

@@ -170,6 +170,32 @@ bool test_one(unsigned int n, unsigned int p, int nthreads)
       ok = false;
    }
 
+   // Several vectors at once must give exactly the same as one at a time,
+   // also when the columns aren't stored contiguously
+   {
+      const unsigned int k = 1 + (n + p) % 4;
+      const size_t ldx = n + 3, ldy = p + 5;
+      std::vector<double> xs(ldx * k, -7.0), ys(ldy * k, -7.0), yref(p);
+      for(unsigned int c = 0 ; c < k ; c++)
+	 for(unsigned int i = 0 ; i < n ; i++)
+	    xs[c * ldx + i] = pr.x[i] * (c + 1) + 0.5 * c;
+      bed_crossprod_multi(pr.blk, xs.data(), ldx, k, ys.data(), ldy);
+      for(unsigned int c = 0 ; c < k ; c++)
+      {
+	 bed_crossprod(pr.blk, xs.data() + c * ldx, yref.data());
+	 if(memcmp(yref.data(), ys.data() + c * ldy, p * sizeof(double)) != 0)
+	 {
+	    printf("FAIL n=%u p=%u: crossprod of %u vectors, column %u\n",
+	       n, p, k, c);
+	    ok = false;
+	 }
+	 // nothing written past the end of the column
+	 for(size_t i = p ; i < ldy ; i++)
+	    if(ys[c * ldy + i] != -7.0)
+	       ok = false;
+      }
+   }
+
    // The results must be bit-for-bit the same for any number of threads
    const int threads[] = { 1, 2, 3, nthreads };
    for(int k = 0 ; k < 4 ; k++)

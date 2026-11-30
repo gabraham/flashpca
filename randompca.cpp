@@ -640,40 +640,43 @@ void RandomPCA::ucca(MatrixXd &X, MatrixXd &Y)
    res = wilks(r2, X.rows(), Y.cols());
 }
 
-// Single-SNP CCA (like plink.multivariate), online version (loading one SNP
-// at a time)
-// 
+// Single-SNP CCA (like plink.multivariate), on the packed genotypes
+//
 // Assumes data.Y has been set
-void RandomPCA::ucca(Data& data)
+void RandomPCA::ucca(Data& data, unsigned int block_size)
 {
    Y_meansd = standardise(data.Y, stand_method_y);
 
-   unsigned int n = data.N;
-   unsigned int p = data.nsnps;
-   double varx;
-   RowVectorXd covXY;
+   const unsigned int n = data.N;
+   const unsigned int p = data.nsnps;
+   const unsigned int k = data.Y.cols();
 
    verbose && STDOUT << timestamp()
-      << "UCCA online mode, N=" << n << " p=" << p << std::endl;
+      << "UCCA, N=" << n << " p=" << p << std::endl;
 
    // QR might be faster here
    JacobiSVD<MatrixXd> svd(data.Y, ComputeThinU | ComputeThinV);
    ArrayXd d = svd.singularValues();
    MatrixXd V = svd.matrixV();
-   ArrayXd s(V.cols());
    ArrayXd r2 = ArrayXd(p);
+
+   // For each SNP x (standardised, with missing genotypes set to zero) we
+   // need its variance and its covariance with each column of Y. Since
+   // cov(x, y) = x' (y - mean(y)) / (n - 1), these all come from X' [Yc, 1],
+   // where Yc is Y with centred columns and the column of ones gives the
+   // sum of each SNP, together with the sum of squares of each SNP.
+   MatrixXd Z(n, k + 1);
+   Z.leftCols(k) = data.Y.rowwise() - data.Y.colwise().mean();
+   Z.col(k).setOnes();
+
+   SVDWideOnline op(data, block_size, stand_method_x, verbose);
+   const MatrixXd C = op.crossprod2(Z);
 
    for(unsigned int j = 0 ; j < p ; j++)
    {
-#ifdef RENV
-	 Rcpp::checkUserInterrupt();
-#endif
-      // No need to explicitly standardise X, since read_snp_block will
-      // already standardise it internally, assuming that
-      // data.stand_method_x has been set previously
-      data.read_snp_block(j, j, false, true);
-      varx = var(data.X.col(0));
-      covXY = cov(data.X.col(0), data.Y);
+      const double mean = C(j, k) / n;
+      const double varx = (data.X_sumsq(j) - n * mean * mean) / (n - 1);
+      const RowVectorXd covXY = C.row(j).head(k) / (double)(n - 1);
 
       // take absolute value to prevent numerical issues with negative numbers
       // that are very close to zero
@@ -686,11 +689,11 @@ void RandomPCA::ucca(Data& data)
       //
       // The factor of sqrt(n - 1) comes from the fact that we did SVD of Y,
       // but cov(Y) is 1/(n-1) Y'Y when Y is standardised.
-      s = covXY * V * std::sqrt(double(n - 1));
+      const ArrayXd s = covXY * V * std::sqrt(double(n - 1));
       r2(j) = std::abs((s / d.array()).square().sum() / varx);
    }
 
-   res = wilks(r2, n, data.Y.cols());
+   res = wilks(r2, n, k);
 }
 
 void RandomPCA::check(Data& dat, unsigned int block_size,

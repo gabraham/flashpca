@@ -32,6 +32,8 @@ Unreleased
   which is 13-20x faster than before and takes far less memory
 * --batch (and SCCA) use the packed genotypes as one block rather than
   unpacking them into a matrix of doubles
+* UCCA is computed on the packed genotypes too (about 5x faster), also for
+  genotype matrices in flashpcaR
 * flashpcaR: the default block_size is NULL: up to 2GB of packed genotypes,
   which reads most files only once (it was 1000 SNPs)
 * PCA of a matrix with a column that doesn't vary but isn't zero (e.g., a SNP

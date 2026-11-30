@@ -33,6 +33,14 @@ struct PackedBlock {
 // y = X' x, where x has n elements and y has nsnps elements
 void bed_crossprod(const PackedBlock& blk, const double *x, double *y);
 
+// Y = X' [x_1, ..., x_k]: the same as calling bed_crossprod for each of the k
+// vectors (and giving exactly the same values), but going through the
+// genotypes once, a chunk of SNPs at a time, rather than k times. Column c of
+// the input starts at x + c * ldx and has n elements; column c of the output
+// starts at y + c * ldy and has nsnps elements.
+void bed_crossprod_multi(const PackedBlock& blk, const double *x, size_t ldx,
+   unsigned int k, double *y, size_t ldy);
+
 // y += X x, where x has nsnps elements and y has n elements
 void bed_prod_add(const PackedBlock& blk, const double *x, double *y);
 

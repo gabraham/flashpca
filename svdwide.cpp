@@ -95,10 +95,18 @@ void SVDWideOnline::xxt(const double *x, double *y, unsigned int ncol)
       const PackedBlock blk = load_block(k);
       tmp.resize(blk.nsnps);
 
-      for(unsigned int j = 0 ; j < ncol ; j++)
+      if(ncol == 1)
       {
-	 bed_crossprod(blk, x + (size_t)j * n, tmp.data());
-	 bed_prod_add(blk, tmp.data(), y + (size_t)j * n);
+	 bed_crossprod(blk, x, tmp.data());
+	 bed_prod_add(blk, tmp.data(), y);
+      }
+      else
+      {
+	 // all of the vectors in one pass over the block
+	 MatrixXd T(blk.nsnps, ncol);
+	 bed_crossprod_multi(blk, x, n, ncol, T.data(), T.rows());
+	 for(unsigned int j = 0 ; j < ncol ; j++)
+	    bed_prod_add(blk, T.col(j).data(), y + (size_t)j * n);
       }
 
       if(!trace_done)
@@ -150,8 +158,8 @@ MatrixXd SVDWideOnline::crossprod2(const MatrixXd& x)
    for(unsigned int k = 0 ; k < nblocks ; k++)
    {
       const PackedBlock blk = load_block(k);
-      for(unsigned int j = 0 ; j < x.cols() ; j++)
-	 bed_crossprod(blk, x.col(j).data(), Y.col(j).data() + start[k]);
+      bed_crossprod_multi(blk, x.data(), x.rows(), x.cols(),
+	 Y.data() + start[k], Y.rows());
    }
    nops++;
    return Y;
@@ -194,12 +202,10 @@ MatrixXd SVDWideOnline::prod2(const MatrixXd& x)
    for(unsigned int k = 0 ; k < nblocks ; k++)
    {
       const PackedBlock blk = load_block(k);
-      tmp.resize(blk.nsnps);
-      for(unsigned int j = 0 ; j < x.cols() ; j++)
-      {
-	 bed_crossprod(blk, x.col(j).data(), tmp.data());
-	 Y.row(j).segment(start[k], blk.nsnps) = tmp.transpose();
-      }
+      MatrixXd T(blk.nsnps, x.cols());
+      bed_crossprod_multi(blk, x.data(), x.rows(), x.cols(),
+	 T.data(), T.rows());
+      Y.middleCols(start[k], blk.nsnps) = T.transpose();
    }
    nops++;
    return Y;

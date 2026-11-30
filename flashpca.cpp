@@ -616,10 +616,8 @@ int main(int argc, char * argv[])
 
       data.prepare();
 
-      // Only UCCA still needs the genotypes unpacked into a matrix; PCA and
-      // SCCA with --batch use the packed genotypes, as a single block
-      if(mem_mode == MEM_MODE_OFFLINE && mode == MODE_UCCA)
-         data.read_bed(false);
+      // (with --batch the packed genotypes are used as a single block,
+      // rather than being unpacked into a matrix)
 
       RandomPCA rpca;
       rpca.verbose = verbose;
@@ -744,10 +742,7 @@ int main(int argc, char * argv[])
       else if(mode == MODE_UCCA)
       {
          std::cout << timestamp() << "UCCA begin" << std::endl;
-         if(mem_mode == MEM_MODE_OFFLINE)
-	    rpca.ucca(data.X, data.Y);
-         else
-	    rpca.ucca(data);
+	 rpca.ucca(data, block_size);
          std::cout << timestamp() << "UCCA done" << std::endl;
       }
       else if(mode == MODE_CHECK_PCA)

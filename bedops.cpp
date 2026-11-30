@@ -387,46 +387,55 @@ const char* bed_kernel_name()
    return have_avx2 ? "AVX2" : "generic";
 }
 
-// y = X' x
-void bed_crossprod(const PackedBlock& blk, const double *x, double *y)
+// Y = X' [x_1, ..., x_k]
+void bed_crossprod_multi(const PackedBlock& blk, const double *x, size_t ldx,
+   unsigned int k, double *y, size_t ldy)
 {
    const unsigned int p = blk.nsnps;
    const size_t nfull = blk.n / 4; // number of bytes with 4 samples in them
    const unsigned int rem = blk.n % 4;
    const long nchunks = (p + CROSSPROD_CHUNK - 1) / CROSSPROD_CHUNK;
 
-   // one chunk of SNPs
+   // One chunk of SNPs, which stays in cache while it is multiplied by each
+   // of the vectors in turn
    const auto do_chunk = [&](long c)
    {
       const unsigned int j0 = (unsigned int)c * CROSSPROD_CHUNK;
       const unsigned int j1 = std::min(p, j0 + CROSSPROD_CHUNK);
       double acc[4 * CROSSPROD_CHUNK];
-      std::fill(acc, acc + 4 * (j1 - j0), 0.0);
 
-      for(size_t b0 = 0 ; b0 < nfull ; b0 += TILE_BYTES)
-	 dot_tile(blk, j0, j1, b0, std::min(nfull, b0 + TILE_BYTES), x, acc);
-
-      for(unsigned int j = j0 ; j < j1 ; j++)
+      for(unsigned int v = 0 ; v < k ; v++)
       {
-	 const double *a = acc + 4 * (size_t)(j - j0);
-	 double s = (a[0] + a[1]) + (a[2] + a[3]);
+	 const double *xv = x + v * ldx;
+	 double *yv = y + v * ldy;
+	 std::fill(acc, acc + 4 * (j1 - j0), 0.0);
 
-	 // the samples in the final, partially filled, byte
-	 if(rem > 0)
+	 for(size_t b0 = 0 ; b0 < nfull ; b0 += TILE_BYTES)
+	    dot_tile(blk, j0, j1, b0, std::min(nfull, b0 + TILE_BYTES), xv,
+	       acc);
+
+	 for(unsigned int j = j0 ; j < j1 ; j++)
 	 {
-	    const unsigned int B = blk.bed[(size_t)j * blk.np + nfull];
-	    const double *L = blk.lookup + 4 * (size_t)j;
-	    for(unsigned int k = 0 ; k < rem ; k++)
-	       s += L[(B >> (2 * k)) & 3] * x[4 * nfull + k];
-	 }
+	    const double *a = acc + 4 * (size_t)(j - j0);
+	    double s = (a[0] + a[1]) + (a[2] + a[3]);
 
-	 y[j] = s;
+	    // the samples in the final, partially filled, byte
+	    if(rem > 0)
+	    {
+	       const unsigned int B = blk.bed[(size_t)j * blk.np + nfull];
+	       const double *L = blk.lookup + 4 * (size_t)j;
+	       for(unsigned int i = 0 ; i < rem ; i++)
+		  s += L[(B >> (2 * i)) & 3] * xv[4 * nfull + i];
+	    }
+
+	    yv[j] = s;
+	 }
       }
    };
 
    // (not an if() clause on the pragma: even then, entering the OpenMP
    // runtime costs about as much as a small block does)
-   if((size_t)p * nfull >= PARALLEL_MIN_BYTES)
+   if((size_t)p * nfull * k >= PARALLEL_MIN_BYTES)
    {
       #pragma omp parallel for schedule(dynamic)
       for(long c = 0 ; c < nchunks ; c++)
@@ -437,6 +446,12 @@ void bed_crossprod(const PackedBlock& blk, const double *x, double *y)
       for(long c = 0 ; c < nchunks ; c++)
 	 do_chunk(c);
    }
+}
+
+// y = X' x
+void bed_crossprod(const PackedBlock& blk, const double *x, double *y)
+{
+   bed_crossprod_multi(blk, x, blk.n, 1, y, blk.nsnps);
 }
 
 // y += X x
