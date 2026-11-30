@@ -104,7 +104,7 @@ MatrixXd standardise(MatrixXd& X, int method, bool verbose)
 	    else if(sd(j) > VAR_TOL)
 	       X(i, j) = (X(i, j) - mean(j)) / sd(j);
 	    else
-	       X(i, j) = mean(j);
+	       X(i, j) = 0; // no variation: doesn't contribute
 	 }
       }
    }
@@ -143,7 +143,7 @@ MatrixXd standardise(MatrixXd& X, int method, bool verbose)
 	    else if(sd(j) > VAR_TOL)
 	       X(i, j) = (X(i, j) - mean(j)) / sd(j);
 	    else
-	       X(i, j) = mean(j);
+	       X(i, j) = 0; // no variation: doesn't contribute
 	 }
       }
    }

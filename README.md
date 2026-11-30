@@ -187,6 +187,10 @@ To see all options
    always use a single thread.
 * Very small block sizes (`--blocksize`, or `block_size` in flashpcaR) are
    rounded up so that each block holds at least 1MB of packed genotypes.
+* In flashpcaR the default block size is up to 2GB of packed genotypes, so
+   that most files are read only once; for larger files, increase
+   `block_size` if memory allows. A numeric matrix of genotypes {0, 1, 2, NA}
+   is packed in the same way and is analysed about as fast as a PLINK file.
 * Small problems (PLINK data of less than 1MB, i.e., about four million
    genotypes, or in-memory matrices of fewer than two million elements) are
    run on a single thread, since starting the threads would take about as

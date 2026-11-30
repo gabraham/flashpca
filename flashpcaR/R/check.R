@@ -17,8 +17,11 @@
 #' rows of X minus 1 ("n1") or none ("none").
 #' 
 #' @param block_size Integer. Block size (number of SNPs read at a time) for
-#' PCA on PLINK files. Small values are rounded up so that a block is at
-#' least 1MB of packed genotypes.
+#' PLINK files. By default (NULL), a block is up to 2GB of packed genotypes
+#' (four genotypes per byte), which for most files is the whole file; files
+#' larger than that are re-read in every iteration, which is slower, so
+#' increase the block size if memory allows. Small values are rounded up so
+#' that a block is at least 1MB of packed genotypes.
 #' 
 #' @param verbose Logical. Verbose output.
 #' 
@@ -59,10 +62,11 @@
 #' @export
 check <- function(X, evec, eval,
    stand=c("binom2", "binom", "sd", "center", "none"),
-   divisor=c("p", "n1", "none"), block_size=1000, verbose=FALSE,
+   divisor=c("p", "n1", "none"), block_size=NULL, verbose=FALSE,
    check_geno=TRUE, check_fam=TRUE, num_threads=0)
 {
    num_threads <- check_num_threads(num_threads)
+   block_size <- check_block_size(block_size)
    stand <- match.arg(stand)
    divisor <- match.arg(divisor)
 

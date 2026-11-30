@@ -77,20 +77,50 @@ List flashpca_internal(
    const bool verbose,
    const bool do_loadings,
    const bool return_scale,
-   const unsigned int num_threads)
+   const unsigned int num_threads,
+   const bool check_geno)
 {
    try{
       ThreadGuard threads(num_threads);
-
-      Eigen::MatrixXd Xm(X);
 
       RandomPCA rpca;
       rpca.stand_method_x = stand;
       rpca.divisor = divisor;
       rpca.verbose = verbose;
 
-      rpca.pca_fast(Xm, 0, ndim, maxiter, tol, seed, do_loadings);
-      
+      // A matrix of genotypes {0, 1, 2, NA} is packed into 2 bits per
+      // genotype, and analysed in the same way as PLINK data, which is much
+      // faster and takes far less memory than working on the matrix itself
+      bool packed = false;
+      Data data;
+      if(stand == STANDARDISE_BINOM || stand == STANDARDISE_BINOM2)
+      {
+	 std::vector<unsigned char> bed;
+	 packed = pack_dosages(X.data(), X.rows(), X.cols(), bed);
+	 if(packed)
+	 {
+	    data.verbose = verbose;
+	    data.stand_method_x = stand;
+	    data.set_packed(bed, X.rows(), X.cols());
+	 }
+	 else if(check_geno)
+	 {
+	    throw std::runtime_error(std::string(
+	       "Your data contains values other than {0, 1, 2}, ")
+	       + "stand='binom'/'binom2' can't be used here");
+	 }
+      }
+
+      if(packed)
+      {
+	 rpca.pca_fast(data, 0, ndim, maxiter, tol, seed, do_loadings);
+      }
+      else
+      {
+	 Eigen::MatrixXd Xm(X);
+	 rpca.pca_fast(Xm, 0, ndim, maxiter, tol, seed, do_loadings);
+      }
+
       NumericMatrix U(wrap(rpca.U));
       NumericMatrix P(wrap(rpca.Px));
       NumericVector d(wrap(rpca.d));

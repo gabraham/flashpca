@@ -96,6 +96,16 @@ class Data {
 
       // The block that was most recently read by read_packed_block
       PackedBlock packed_block() const;
+
+      // Uses genotypes that are already in memory, in the packed PLINK
+      // representation (ceil(N / 4) bytes per SNP), instead of a bed file.
+      // Takes over the contents of bed. All of the SNPs then form a single
+      // block.
+      void set_packed(std::vector<unsigned char>& bed, unsigned int nsamples,
+	 unsigned int nsnps_);
+
+      // Whether the genotypes were supplied with set_packed
+      bool in_memory;
       void get_size();
       void read_pheno(const char *filename, unsigned int firstcol);
       void read_plink_bim(const char *filename);
@@ -125,9 +135,17 @@ class Data {
       bool read_bytes(unsigned char *buf, unsigned long long offset,
 	 size_t len);
 
+      void allocate_snp_stats();
       void check_stand_method();
       void snp_stats(unsigned int k, const unsigned char *bed);
 };
+
+// Packs an n by p matrix (column-major) of allele dosages {0, 1, 2}, with NaN
+// for missing genotypes, into the PLINK representation, with the dosage being
+// the number of copies of the first allele (2 -> 00, 1 -> 10, 0 -> 11, missing
+// -> 01). Returns false if the matrix has any other values.
+bool pack_dosages(const double *X, unsigned int n, unsigned int p,
+   std::vector<unsigned char>& bed);
 
 NamedMatrixWrapper read_MAF(
    const char *filename, std::vector<std::string> &snp_ids, 

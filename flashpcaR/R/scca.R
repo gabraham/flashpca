@@ -54,7 +54,9 @@
 #' @param V Numeric. A vector to initialise "v" in SCCA iterations. By
 #' default, it will be a vector of normally distributed variates.
 #'
-#' @param block_size Integer. Size of blocks for reading PLINK data.
+#' @param block_size Integer. Size of blocks (number of SNPs) for reading
+#' PLINK data. By default (NULL), a block is up to 2GB of packed genotypes;
+#' see \code{\link{flashpca}}.
 #'
 #' @param simplify Logical. Whether to return a single \code{scca} object or a
 #' list when only one model is fitted.
@@ -103,12 +105,13 @@ scca <- function(X, Y, lambda1=0, lambda2=0,
    ndim=10, divisor=c("n1", "none"),
    maxiter=1e3, tol=1e-4, seed=1L, verbose=FALSE, num_threads=0,
    check_geno=TRUE, check_fam=TRUE, check_bim=TRUE,
-   V=NULL, block_size=500, simplify=TRUE)
+   V=NULL, block_size=NULL, simplify=TRUE)
 {
    standx <- match.arg(standx)
    standy <- match.arg(standy)
    divisor <- match.arg(divisor)
    num_threads <- check_num_threads(num_threads)
+   block_size <- check_block_size(block_size)
 
    divisors <- c(
       "n1"=1L,

@@ -93,9 +93,15 @@ void set_threads(int n)
 #endif
 }
 
-// Largest error relative to the sum of the absolute values of the terms, which
-// is what bounds the rounding error of a sum
-const double TOL = 1e-14;
+// The rounding error of a sum of m terms, relative to the sum of their
+// absolute values, is at most about m times the machine epsilon whatever the
+// order of summation, so that is what is allowed. A real mistake (a sample
+// or a SNP left out, the wrong table entry) is many orders of magnitude
+// larger than that.
+double tolerance(unsigned int nterms)
+{
+   return 2.2204460492503131e-16 * (nterms + 8);
+}
 
 bool test_one(unsigned int n, unsigned int p, int nthreads)
 {
@@ -134,7 +140,7 @@ bool test_one(unsigned int n, unsigned int p, int nthreads)
       else if(t[j] != 0)
 	 worst = 1;
    }
-   if(!(worst <= TOL))
+   if(!(worst <= tolerance(n)))
    {
       printf("FAIL n=%u p=%u: crossprod, relative error %.3g\n", n, p, worst);
       ok = false;
@@ -158,7 +164,7 @@ bool test_one(unsigned int n, unsigned int p, int nthreads)
       if(sabs > 0)
 	 worst = std::max(worst, (double)(fabsl(s - y[i]) / sabs));
    }
-   if(!(worst <= TOL))
+   if(!(worst <= tolerance(p)))
    {
       printf("FAIL n=%u p=%u: prod, relative error %.3g\n", n, p, worst);
       ok = false;

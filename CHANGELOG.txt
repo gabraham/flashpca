@@ -27,6 +27,16 @@ Unreleased
 * The Makefile no longer passes -msse2 on Apple Silicon Macs, where the
   compiler rejects it
 * On Windows, reading more than 2GB of genotypes in one block failed
+* flashpcaR: a matrix of genotypes {0, 1, 2, NA} is now packed into 2 bits per
+  genotype and analysed like PLINK data when stand is "binom" or "binom2",
+  which is 13-20x faster than before and takes far less memory
+* --batch (and SCCA) use the packed genotypes as one block rather than
+  unpacking them into a matrix of doubles
+* flashpcaR: the default block_size is NULL: up to 2GB of packed genotypes,
+  which reads most files only once (it was 1000 SNPs)
+* PCA of a matrix with a column that doesn't vary but isn't zero (e.g., a SNP
+  where all samples have two copies of the allele) was wrong: the column was
+  replaced by its mean instead of being ignored
 * Tests of the flashpca program ("make test"), with reference results from
   flashpca 2.0
 * Compiled with -fno-finite-math-only, since NaN is used for SNPs that are

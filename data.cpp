@@ -27,6 +27,7 @@
 #define MIN_PARALLEL_READ_BYTES (8 * 1024 * 1024)
 #define MIN_PARALLEL_STATS_BYTES (1024 * 1024)
 #define MAX_STREAM_READ_BYTES (256 * 1024 * 1024)
+#define MIN_PARALLEL_PACK_SIZE (1024 * 1024)
 
 Data::Data()
 {
@@ -43,6 +44,7 @@ Data::Data()
    packed_start = 0;
    packed_stop = 0;
    packed_loaded = false;
+   in_memory = false;
    fd = -1;
 }
 
@@ -222,12 +224,7 @@ void Data::prepare()
    // Allocate more than the sample size since data must take up whole bytes
    tmp2 = new unsigned char[np * PACK_DENSITY];
 
-   avg = new double[nsnps](); 
-   visited = new bool[nsnps]();
-   X_meansd = MatrixXd::Zero(nsnps, 2); // TODO: duplication here with avg
-   X_sumsq = VectorXd::Zero(nsnps);
-
-   scaled_geno_lookup = ArrayXXd::Zero(4, nsnps);
+   allocate_snp_stats();
 
    verbose && STDOUT << timestamp() << "Detected BED file: "
       << geno_filename << " with " << (len + 3)
@@ -390,16 +387,27 @@ void Data::read_packed_block(unsigned int start_idx, unsigned int stop_idx)
    const unsigned int actual_block_size = stop_idx - start_idx + 1;
    const size_t len = (size_t)np * actual_block_size;
 
-   packed_loaded = false;
-   if(packed.size() < len)
-      packed.resize(len);
-
-   if(!read_bytes(packed.data(), 3 + np * start_idx, len))
+   if(in_memory)
    {
-      std::string err = std::string("[Data::read_packed_block] Error reading ")
-	 + "SNPs " + std::to_string(start_idx) + " to "
-	 + std::to_string(stop_idx) + " from file " + geno_filename;
-      throw std::runtime_error(err);
+      // (set_packed has all of the SNPs, as one block)
+      if(start_idx != 0 || stop_idx != nsnps - 1)
+	 throw std::runtime_error(std::string("[Data::read_packed_block] ")
+	    + "genotypes in memory can only be read as a single block");
+   }
+   else
+   {
+      packed_loaded = false;
+      if(packed.size() < len)
+	 packed.resize(len);
+
+      if(!read_bytes(packed.data(), 3 + np * start_idx, len))
+      {
+	 std::string err
+	    = std::string("[Data::read_packed_block] Error reading ")
+	    + "SNPs " + std::to_string(start_idx) + " to "
+	    + std::to_string(stop_idx) + " from file " + geno_filename;
+	 throw std::runtime_error(err);
+      }
    }
 
    packed_start = start_idx;
@@ -424,6 +432,72 @@ void Data::read_packed_block(unsigned int start_idx, unsigned int stop_idx)
       if(!visited[k])
 	 snp_stats(k, bed + (size_t)j * np);
    }
+}
+
+void Data::allocate_snp_stats()
+{
+   avg = new double[nsnps]();
+   visited = new bool[nsnps]();
+   X_meansd = MatrixXd::Zero(nsnps, 2); // TODO: duplication here with avg
+   X_sumsq = VectorXd::Zero(nsnps);
+
+   scaled_geno_lookup = ArrayXXd::Zero(4, nsnps);
+}
+
+void Data::set_packed(std::vector<unsigned char>& bed, unsigned int nsamples,
+   unsigned int nsnps_)
+{
+   N = nsamples;
+   nsnps = nsnps_;
+   np = ((unsigned long long)N + PACK_DENSITY - 1) / PACK_DENSITY;
+   len = np * nsnps;
+
+   if(N == 0 || nsnps == 0 || bed.size() != len)
+      throw std::runtime_error(
+	 "[Data::set_packed] the genotypes are not of the expected size");
+
+   packed.swap(bed);
+   in_memory = true;
+   packed_loaded = false;
+   allocate_snp_stats();
+   read_packed_block(0, nsnps - 1);
+}
+
+bool pack_dosages(const double *X, unsigned int n, unsigned int p,
+   std::vector<unsigned char>& bed)
+{
+   const size_t np = ((size_t)n + PACK_DENSITY - 1) / PACK_DENSITY;
+   bed.assign(np * p, 0);
+   bool ok = true;
+
+   const bool par = (size_t)n * p >= MIN_PARALLEL_PACK_SIZE;
+   #pragma omp parallel for schedule(static) reduction(&&: ok) if(par)
+   for(long j = 0 ; j < (long)p ; j++)
+   {
+      const double *x = X + (size_t)j * n;
+      unsigned char *b = bed.data() + (size_t)j * np;
+      for(unsigned int i = 0 ; i < n ; i++)
+      {
+	 const double v = x[i];
+	 unsigned int code;
+	 if(v == 2)
+	    code = 0;
+	 else if(v == 1)
+	    code = 2;
+	 else if(v == 0)
+	    code = 3;
+	 else if(std::isnan(v))
+	    code = 1;
+	 else
+	 {
+	    ok = false;
+	    break;
+	 }
+	 b[i / PACK_DENSITY] |= code << (2 * (i % PACK_DENSITY));
+      }
+   }
+
+   return ok;
 }
 
 PackedBlock Data::packed_block() const

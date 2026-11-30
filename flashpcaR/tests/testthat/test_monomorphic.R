@@ -67,3 +67,27 @@ test_that("Testing UCCA with SNPs without variation", {
 	 check.attributes=FALSE)
    }
 })
+
+test_that("Testing PCA of a matrix ignores columns without variation", {
+   # (the monomorphic SNP has the non-zero value 2)
+   Z <- X
+   Z[is.na(Z)] <- 0
+   for(stand in c("sd", "binom", "binom2")) {
+      f1 <- flashpca(Z, ndim=ndim, stand=stand, do_loadings=TRUE,
+	 tol=1e-10, maxiter=500)
+      f2 <- flashpca(Z[, ok], ndim=ndim, stand=stand, do_loadings=TRUE,
+	 tol=1e-10, maxiter=500)
+      expect_equal(f1$values * ncol(Z) / length(ok), f2$values,
+	 tolerance=1e-8, info=stand)
+      expect_equal(abs(diag(cor(f1$vectors, f2$vectors))), rep(1, ndim),
+	 tolerance=1e-8, info=stand)
+      expect_equal(max(abs(f1$loadings[c(7, 23), ])), 0, info=stand)
+   }
+
+   # and with values that aren't genotypes, so that the matrix itself is
+   # standardised
+   Z2 <- Z + 0.5
+   f1 <- flashpca(Z2, ndim=ndim, stand="binom2", check_geno=FALSE,
+      do_loadings=TRUE, tol=1e-10, maxiter=500)
+   expect_equal(max(abs(f1$loadings[c(7, 23), ])), 0)
+})

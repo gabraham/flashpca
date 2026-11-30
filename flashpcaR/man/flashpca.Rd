@@ -12,7 +12,7 @@ flashpca(
   maxiter = 100,
   tol = 1e-04,
   seed = 1,
-  block_size = 1000,
+  block_size = NULL,
   verbose = FALSE,
   do_loadings = FALSE,
   check_geno = TRUE,
@@ -42,8 +42,11 @@ rows of X minus 1 ("n1") or none ("none").}
 the same vector, so that its results are reproducible.}
 
 \item{block_size}{Integer. Block size (number of SNPs read at a time) for
-PCA on PLINK files. Small values are rounded up so that a block is at
-least 1MB of packed genotypes.}
+PLINK files. By default (NULL), a block is up to 2GB of packed genotypes
+(four genotypes per byte), which for most files is the whole file; files
+larger than that are re-read in every iteration, which is slower, so
+increase the block size if memory allows. Small values are rounded up so
+that a block is at least 1MB of packed genotypes.}
 
 \item{verbose}{logical. More verbose output.}
 

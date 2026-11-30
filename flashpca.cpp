@@ -48,7 +48,7 @@ int main(int argc, char * argv[])
       ("scca", "perform sparse canonical correlation analysis (SCCA) [EXPERIMENTAL]")
       ("ucca", "perform per-SNP canonical correlation analysis [EXPERIMENTAL]")
       ("project,p", "project new samples onto existing principal components")
-      ("batch", "load all genotypes into RAM at once")
+      ("batch", "load all genotypes into RAM at once, as a single block")
       ("memory,m", po::value<int>(), "size of block, in MB")
       ("blocksize,b", po::value<int>(),
 	 "size of block for, in number of SNPs")
@@ -614,15 +614,12 @@ int main(int argc, char * argv[])
       data.geno_filename = geno_file.c_str();
       data.get_size();
 
-      if(mem_mode == MEM_MODE_OFFLINE)
-      {
-         data.prepare();
+      data.prepare();
+
+      // Only UCCA still needs the genotypes unpacked into a matrix; PCA and
+      // SCCA with --batch use the packed genotypes, as a single block
+      if(mem_mode == MEM_MODE_OFFLINE && mode == MODE_UCCA)
          data.read_bed(false);
-      }
-      else if(mem_mode == MEM_MODE_ONLINE)
-      {
-         data.prepare();
-      }
 
       RandomPCA rpca;
       rpca.verbose = verbose;
@@ -664,7 +661,7 @@ int main(int argc, char * argv[])
       // 4. p * ndim right eigenvectors V (if computing loadings)
       // 5. N/4-sized char buffer + N sized char buffer for, round up to 2x
       // 6. Misc overheads, some auxiliary Spectra vectors of size N?
-      if(block_size == 0)
+      if(block_size == 0 && mem_mode != MEM_MODE_OFFLINE)
       {
 	 //block_size = mem / ((double)data.N * 8.0);
 	 long long mem_req_bytes =
@@ -707,6 +704,9 @@ int main(int argc, char * argv[])
 	 }
       }
 
+      if(mem_mode == MEM_MODE_OFFLINE)
+	 block_size = data.nsnps;
+
       // (very small block sizes are rounded up)
       block_size = SVDWideOnline::actual_block_size(data, block_size);
 
@@ -720,18 +720,8 @@ int main(int argc, char * argv[])
       {
          std::cout << timestamp() << "PCA begin" << std::endl;
 
-         if(mem_mode == MEM_MODE_OFFLINE)
-         {
-	    // New Spectra algorithm
-	    rpca.pca_fast(data.X, block_size, n_dim,
-	       maxiter, tol, seed, do_loadings);
-         }
-	 else
-	 {
-	    // New Spectra algorithm
-	    rpca.pca_fast(data, block_size, 
-	       n_dim, maxiter, tol, seed, do_loadings);
-	 }
+	 rpca.pca_fast(data, block_size,
+	    n_dim, maxiter, tol, seed, do_loadings);
 	 std::cout << timestamp() << "PCA done" << std::endl;
       }
       else if(mode == MODE_SCCA)

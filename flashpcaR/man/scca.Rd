@@ -22,7 +22,7 @@ scca(
   check_fam = TRUE,
   check_bim = TRUE,
   V = NULL,
-  block_size = 500,
+  block_size = NULL,
   simplify = TRUE
 )
 }
@@ -81,7 +81,9 @@ rows in the eigenvectors.}
 \item{V}{Numeric. A vector to initialise "v" in SCCA iterations. By
 default, it will be a vector of normally distributed variates.}
 
-\item{block_size}{Integer. Size of blocks for reading PLINK data.}
+\item{block_size}{Integer. Size of blocks (number of SNPs) for reading
+PLINK data. By default (NULL), a block is up to 2GB of packed genotypes;
+see \code{\link{flashpca}}.}
 
 \item{simplify}{Logical. Whether to return a single \code{scca} object or a
 list when only one model is fitted.}

@@ -21,8 +21,11 @@
 #' the same vector, so that its results are reproducible.
 #'
 #' @param block_size Integer. Block size (number of SNPs read at a time) for
-#' PCA on PLINK files. Small values are rounded up so that a block is at
-#' least 1MB of packed genotypes.
+#' PLINK files. By default (NULL), a block is up to 2GB of packed genotypes
+#' (four genotypes per byte), which for most files is the whole file; files
+#' larger than that are re-read in every iteration, which is slower, so
+#' increase the block size if memory allows. Small values are rounded up so
+#' that a block is at least 1MB of packed genotypes.
 #'
 #' @param verbose logical. More verbose output.
 #'
@@ -108,12 +111,13 @@
 flashpca <- function(X, ndim=10,
    stand=c("binom2", "binom", "sd", "center", "none"),
    divisor=c("p", "n1", "none"),
-   maxiter=1e2, tol=1e-4, seed=1, block_size=1000, verbose=FALSE,
+   maxiter=1e2, tol=1e-4, seed=1, block_size=NULL, verbose=FALSE,
    do_loadings=FALSE, check_geno=TRUE, return_scale=TRUE, num_threads=0)
 {
    stand <- match.arg(stand)
    divisor <- match.arg(divisor)
    num_threads <- check_num_threads(num_threads)
+   block_size <- check_block_size(block_size)
    
    if(is.numeric(X)) {
       if(any(is.na(X))) {
@@ -128,16 +132,8 @@ flashpca <- function(X, ndim=10,
 	 stop("X must have at least two rows")
       }
 
-      if(stand %in% c("binom", "binom2") && check_geno) {
-	 wx <- X %in% c(0:2, NA)
-      	 if(sum(wx) != length(X)) {
-      	    stop(
-      	       "Your data contains values other than {0, 1, 2}, ",
-      	       "stand='binom'/'binom2' can't be used here")
-      	 }
-      }
-
-      block_size <- min(block_size, ncol(X))
+      # (whether X only has the values {0, 1, 2, NA} is checked when the
+      # genotypes are packed, if stand is "binom" or "binom2")
    } else if(is.character(X)) {
       if(!stand %in% c("binom", "binom2")) {
 	 stop("When using PLINK data, you must use stand='binom' or 'binom2'")
@@ -196,7 +192,8 @@ flashpca <- function(X, ndim=10,
 	 verbose, do_loadings, return_scale, num_threads)
    } else {
       s <- flashpca_internal(X, stand_i, ndim, div, maxiter,
-	 tol, seed, verbose, do_loadings, return_scale, num_threads)
+	 tol, seed, verbose, do_loadings, return_scale, num_threads,
+	 check_geno)
       if(!is.null(rownames(X))) {
 	 rownames(s$vectors) <- rownames(X)
 	 rownames(s$projection) <- rownames(X)
@@ -230,4 +227,19 @@ check_num_threads <- function(num_threads)
       stop("num_threads must be a non-negative integer")
    }
    as.integer(num_threads)
+}
+
+# Checks the block_size argument, returning it as an integer, with zero
+# meaning that the block size is chosen automatically
+check_block_size <- function(block_size)
+{
+   if(is.null(block_size)) {
+      return(0L)
+   }
+   if(!is.numeric(block_size) || length(block_size) != 1
+      || is.na(block_size) || block_size < 0
+      || block_size > .Machine$integer.max) {
+      stop("block_size must be NULL or a non-negative integer")
+   }
+   as.integer(block_size)
 }
