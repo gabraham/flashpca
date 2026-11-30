@@ -12,6 +12,12 @@ Unreleased
 * flashpcaR: cv.scca(parallel=TRUE) now gives the same results as
   parallel=FALSE; previously it ignored the initialisation, and failed when
   given a single pair of penalties
+* The Makefile no longer passes -msse2 on Apple Silicon Macs, where the
+  compiler rejects it
+* On Windows, reading more than 2GB of genotypes in one block failed
+* Tested on Linux (x86-64 and ARM64), with gcc and clang, and as a Windows
+  build; added a GitHub Actions workflow that checks flashpcaR and builds
+  flashpca on Linux, macOS, and Windows
 * The block size derived from --memory now refers to packed genotypes, so far
   more SNPs fit in a block
 * Builds against current versions of the libraries: Spectra 1.x as well as

@@ -179,10 +179,10 @@ To see all options
    always use a single thread.
 * Very small block sizes (`--blocksize`, or `block_size` in flashpcaR) are
    rounded up so that each block holds at least 1MB of packed genotypes.
-* Small problems (roughly, blocks of fewer than a million genotypes, or
-   in-memory matrices of fewer than two million elements) are run on a
-   single thread, since starting the threads would take longer than the
-   computation.
+* Small problems (PLINK data of less than 1MB, i.e., about four million
+   genotypes, or in-memory matrices of fewer than two million elements) are
+   run on a single thread, since starting the threads would take about as
+   long as the computation.
 
 ## Output
 

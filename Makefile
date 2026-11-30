@@ -28,8 +28,13 @@ OBJ = \
 CXXFLAGS += -I${SPECTRA_INC} -I${BOOST_INC} -I${EIGEN_INC}
 
 UNAME := $(shell uname)
+ARCH := $(shell uname -m)
 ifeq ($(UNAME), Darwin)
-	CXXFLAGS += -msse2 -DEIGEN_DONT_PARALLELIZE -std=$(CXXSTD)
+	CXXFLAGS += -DEIGEN_DONT_PARALLELIZE -std=$(CXXSTD)
+	# (clang rejects -msse2 on Apple Silicon)
+	ifeq ($(ARCH), x86_64)
+		CXXFLAGS += -msse2
+	endif
 	BOOST = ${BOOST_LIB}/libboost_program_options.a
 else
 	CXXFLAGS += -march=native -std=$(CXXSTD) -fopenmp

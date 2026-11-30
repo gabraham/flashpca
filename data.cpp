@@ -25,7 +25,8 @@
 // of at least this size
 #define MAX_READ_THREADS 4
 #define MIN_PARALLEL_READ_BYTES (8 * 1024 * 1024)
-#define MIN_PARALLEL_STATS_BYTES (256 * 1024)
+#define MIN_PARALLEL_STATS_BYTES (1024 * 1024)
+#define MAX_STREAM_READ_BYTES (256 * 1024 * 1024)
 
 Data::Data()
 {
@@ -360,9 +361,17 @@ bool Data::read_bytes(unsigned char *buf, unsigned long long offset,
    }
 #endif
 
+   // Some C++ runtimes (e.g., on Windows) fail to read more than 2GB in one
+   // call
    in.clear();
    in.seekg(offset);
-   in.read((char*)buf, len);
+   size_t pos = 0;
+   while(pos < len && in)
+   {
+      const size_t m = std::min(len - pos, (size_t)MAX_STREAM_READ_BYTES);
+      in.read((char*)buf + pos, m);
+      pos += m;
+   }
    return !in.fail();
 }
 

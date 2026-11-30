@@ -1,0 +1,154 @@
+# Builds and tests flashpcaR and the flashpca command-line tool on Linux
+# (x86-64 and ARM), macOS (ARM), and Windows.
+
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The sources in flashpcaR/src are symbolic links, which R CMD build
+  # resolves. The package is built once here and the other jobs check the
+  # resulting tarball, since a git checkout on Windows doesn't have the links.
+  r-source-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Build the source package
+        run: R CMD build --no-build-vignettes flashpcaR
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flashpcaR-source
+          path: flashpcaR_*.tar.gz
+          if-no-files-found: error
+
+  r-package:
+    needs: r-source-package
+    name: R ${{ matrix.config.r }} on ${{ matrix.config.os }}
+    runs-on: ${{ matrix.config.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {os: ubuntu-latest, r: release}
+          - {os: ubuntu-latest, r: devel}
+          - {os: ubuntu-latest, r: oldrel-1}
+          - {os: ubuntu-24.04-arm, r: release}
+          - {os: macos-latest, r: release}
+          - {os: windows-latest, r: release}
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+    steps:
+      # (only for DESCRIPTION, to work out the dependencies)
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.config.r }}
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: flashpcaR
+          extra-packages: any::rcmdcheck
+          needs: check
+      - uses: actions/download-artifact@v4
+        with:
+          name: flashpcaR-source
+      - name: Check the package
+        shell: Rscript {0}
+        run: |
+          tarball <- list.files(pattern = "^flashpcaR_.*[.]tar[.]gz$")
+          stopifnot(length(tarball) == 1)
+          # The package has some long-standing documentation warnings, so
+          # only errors (failing to install, failing tests or examples)
+          # fail the job.
+          rcmdcheck::rcmdcheck(tarball,
+            args = c("--no-manual", "--ignore-vignettes"),
+            build_args = "--no-build-vignettes",
+            error_on = "error", check_dir = "check")
+      - name: Show the test output
+        if: always()
+        shell: bash
+        run: |
+          find check -name 'testthat.Rout*' -exec cat '{}' \; || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: check-${{ matrix.config.os }}-r-${{ matrix.config.r }}
+          path: check
+
+  cli:
+    name: flashpca on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Eigen and Boost (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeigen3-dev libboost-dev \
+            libboost-program-options-dev
+      - name: Install Eigen and Boost (macOS)
+        if: runner.os == 'macOS'
+        run: brew install eigen boost
+      - name: Get Spectra
+        run: |
+          git clone --depth 1 --branch v1.2.0 \
+            https://github.com/yixuan/spectra.git
+      - name: Build
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            make all \
+              EIGEN_INC="$(brew --prefix eigen)/include/eigen3" \
+              BOOST_INC="$(brew --prefix boost)/include" \
+              BOOST_LIB="$(brew --prefix boost)/lib" \
+              SPECTRA_INC=spectra/include
+          else
+            make all \
+              EIGEN_INC=/usr/include/eigen3 \
+              BOOST_INC=/usr/include \
+              BOOST_LIB="/usr/lib/$(uname -m)-linux-gnu" \
+              SPECTRA_INC=spectra/include
+          fi
+      - name: PCA of the HapMap3 data
+        run: |
+          ./flashpca --bfile HapMap3/data --ndim 10 \
+            --outload loadings.txt --outmeansd meansd.txt
+          test "$(wc -l < eigenvalues.txt)" -eq 10
+      - name: Check the accuracy of the PCA
+        run: |
+          # --check reports the root mean squared error of
+          # (X X' U) / p - U D^2
+          ./flashpca --bfile HapMap3/data --check --verbose \
+            --outvec eigenvectors.txt --outval eigenvalues.txt | tee check.log
+          rmse=$(sed -n 's/.*Root mean squared error: \([^ ]*\).*/\1/p' \
+            check.log)
+          echo "RMSE: $rmse"
+          test -n "$rmse"
+          awk -v x="$rmse" 'BEGIN { exit !(x < 1e-5) }'
+      - name: Project the samples onto the PCs
+        run: |
+          # Projecting the same samples must give back the PCs
+          ./flashpca --bfile HapMap3/data --project \
+            --inload loadings.txt --inmeansd meansd.txt \
+            --outproj projection.txt
+          paste pcs.txt projection.txt | awk 'NR > 1 {
+              for(i = 3; i <= 12; i++) {
+                d = $i - $(i + 12); if(d < 0) d = -d
+                if(d > m) m = d
+              }
+            }
+            END { print "largest difference:", m; exit !(m < 1e-3) }'

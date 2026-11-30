@@ -77,7 +77,7 @@ const size_t PROD_STACK_SIZE = 2048;
 // on the calling thread. The same chunks are computed in the same order
 // either way, so this doesn't affect the results.
 #ifndef BEDOPS_PARALLEL_MIN_BYTES
-#define BEDOPS_PARALLEL_MIN_BYTES (1 << 18)
+#define BEDOPS_PARALLEL_MIN_BYTES (1 << 20)
 #endif
 const size_t PARALLEL_MIN_BYTES = BEDOPS_PARALLEL_MIN_BYTES;
 
