@@ -123,6 +123,14 @@ headers and Boost headers and libraries on your system. The default values for t
  agree to within the convergence tolerance (see `--tol`) rather than
  exactly, and an eigenvector may come out with the opposite sign.
 
+### Tests
+
+After building, `make test` (with the same variables as for `make all`) runs
+the tests in [tests](tests): the products on packed genotypes are checked
+against a simple implementation, and the output of `flashpca` for a set of
+analyses is compared with reference results from flashpca 2.0. It needs
+`python3`.
+
 ### Docker example
 
 Example of how to run flashpca in a [Docker container](docker.md)

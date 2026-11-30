@@ -29,7 +29,7 @@
 #' @param do_loadings Logical. Whether to compute loadings (matrix V from SVD).
 #'
 #' @param check_geno Logical. Whether to explicitly check if the matrix X
-#' contains values other than {0, 1, 2}, when stand="binom". This can be
+#' contains values other than \{0, 1, 2\}, when stand="binom". This can be
 #' be set to FALSE if you are sure your matrix only contains these values
 #' (only matters when using stand="binom").
 #' 

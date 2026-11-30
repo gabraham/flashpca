@@ -33,7 +33,7 @@ and then choose standx="none".}
 \item{standy}{Character. Stanardisation of Y.}
 
 \item{check_geno}{Logical. Whether to explicitly check if the matrices
-X and Y contain values other than {0, 1, 2}, when standx or standy is one 
+X and Y contain values other than \{0, 1, 2\}, when standx or standy is one 
 "binom" or "binom2". This can
 be set to FALSE if you are sure your matrices only contain these values
 (only matters when using "binom"/"binom2").}

@@ -123,32 +123,38 @@ jobs:
               BOOST_LIB="/usr/lib/$(uname -m)-linux-gnu" \
               SPECTRA_INC=spectra/include
           fi
+      - name: Test
+        run: |
+          # (the same variables, so that nothing is rebuilt with other flags)
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            make test \
+              EIGEN_INC="$(brew --prefix eigen)/include/eigen3" \
+              BOOST_INC="$(brew --prefix boost)/include" \
+              BOOST_LIB="$(brew --prefix boost)/lib" \
+              SPECTRA_INC=spectra/include
+          else
+            make test \
+              EIGEN_INC=/usr/include/eigen3 \
+              BOOST_INC=/usr/include \
+              BOOST_LIB="/usr/lib/$(uname -m)-linux-gnu" \
+              SPECTRA_INC=spectra/include
+          fi
+      - name: Time the products on packed genotypes
+        run: tests/test_bedops 10003 20000 5
       - name: PCA of the HapMap3 data
         run: |
-          ./flashpca --bfile HapMap3/data --ndim 10 \
-            --outload loadings.txt --outmeansd meansd.txt
+          ./flashpca --bfile HapMap3/data --ndim 10
           test "$(wc -l < eigenvalues.txt)" -eq 10
-      - name: Check the accuracy of the PCA
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image (this also runs the tests)
+        run: docker build -t flashpca .
+      - name: Run flashpca in the container
         run: |
-          # --check reports the root mean squared error of
-          # (X X' U) / p - U D^2
-          ./flashpca --bfile HapMap3/data --check --verbose \
-            --outvec eigenvectors.txt --outval eigenvalues.txt | tee check.log
-          rmse=$(sed -n 's/.*Root mean squared error: \([^ ]*\).*/\1/p' \
-            check.log)
-          echo "RMSE: $rmse"
-          test -n "$rmse"
-          awk -v x="$rmse" 'BEGIN { exit !(x < 1e-5) }'
-      - name: Project the samples onto the PCs
-        run: |
-          # Projecting the same samples must give back the PCs
-          ./flashpca --bfile HapMap3/data --project \
-            --inload loadings.txt --inmeansd meansd.txt \
-            --outproj projection.txt
-          paste pcs.txt projection.txt | awk 'NR > 1 {
-              for(i = 3; i <= 12; i++) {
-                d = $i - $(i + 12); if(d < 0) d = -d
-                if(d > m) m = d
-              }
-            }
-            END { print "largest difference:", m; exit !(m < 1e-3) }'
+          docker run --rm -v "$PWD/HapMap3:/home/flashpca-user/data:ro" \
+            flashpca sh -c \
+            'cd /tmp && flashpca --bfile /home/flashpca-user/data/data --ndim 5 && wc -l eigenvalues.txt'

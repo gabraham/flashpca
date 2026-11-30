@@ -40,7 +40,7 @@
 #' process (e.g., within parallel::mclapply).
 #'
 #' @param check_geno Logical. Whether to explicitly check if the matrices
-#' X and Y contain values other than {0, 1, 2}, when standx/standy="binom"/"binom2". This can
+#' X and Y contain values other than \{0, 1, 2\}, when standx/standy="binom"/"binom2". This can
 #' be set to FALSE if you are sure your matrices only contain these values
 #' (only matters when using "binom" or "binom2").
 #'
@@ -348,6 +348,11 @@ print.cv.scca <- function(x, ...)
 #'
 #' @param nfolds Integer. The number of cross-validation folds.
 #'
+#' @param folds Integer vector, with one element for each sample, giving the
+#' cross-validation fold (1, 2, ...) that the sample belongs to. If
+#' supplied, it overrides \code{nfolds}; by default the samples are assigned
+#' to folds at random.
+#'
 #' @param opt.dim Integer. Which dimension to select the optimal penalties
 #' for.
 #'
@@ -556,7 +561,11 @@ cv.scca <- function(X, Y,
 #'
 #' @param dim Integer. Which dimension to plot (all will be plotted by
 #' default).
-#' 
+#'
+#' @param type Character. What to show on the x axis: the number of variables
+#' in X with a non-zero weight ("nzero", the default), or the penalty
+#' lambda1 ("penalty").
+#'
 #' @param ... Other arguments that will be passed to \code{plot}.
 #'
 #' @details
@@ -594,7 +603,7 @@ cv.scca <- function(X, Y,
 #' @export
 plot.cv.scca <- function(x, dim=NULL, type=c("nzero", "penalty"), ...)
 {
-   if(class(x) != "cv.scca") {
+   if(!inherits(x, "cv.scca")) {
       stop("x is not of class 'cv.scca'")
    }
 
@@ -637,24 +646,20 @@ plot.cv.scca <- function(x, dim=NULL, type=c("nzero", "penalty"), ...)
    invisible(x)
 }
 
-#' @export plot2d
-plot2d <- function(x, ...)
-{
-   UseMethod("plot2d")
-}
-
+#' Plot the results of SCCA cross-validation as a 2D surface
 #'
 #' Plot the results of SCCA cross-validation (Pearson correlation) as a 2D
 #' surface. The optimal position is shown as a cross ('+').
 #'
 #' @param x An object of class "cv.scca"
 #'
-#' @param dim Integer. Which dimension to plot (all will be plotted by
-#' default).
-#' 
+#' @param dim Integer. Which dimension to plot.
+#'
 #' @param plot Logical. Whether to plot (print) the ggplot2 object or just
 #' return it.
-#' 
+#'
+#' @param ... Ignored.
+#'
 #' @details
 #'    Plots the cross-validated Pearson correlation, as a 2D surface with the
 #'    lambda1 and lambda2 penalties on the axes.
@@ -679,14 +684,18 @@ plot2d <- function(x, ...)
 #'
 #' g <- plot2d(r, dim=1, plot=FALSE)
 #' print(g)
-#' 
-#' @importFrom abind abind
-#' @importFrom ggplot2 ggplot aes geom_raster geom_contour scale_fill_viridis_c scale_x_continuous scale_y_continuous geom_point theme_bw
 #'
-#' @S3method plot2d cv.scca
+#' @importFrom ggplot2 ggplot aes geom_raster geom_contour scale_fill_viridis_c scale_x_continuous scale_y_continuous geom_point theme_bw .data
 #'
 #' @export
-plot2d.cv.scca <- function(x, dim=1, plot=FALSE)
+plot2d <- function(x, ...)
+{
+   UseMethod("plot2d")
+}
+
+#' @rdname plot2d
+#' @export
+plot2d.cv.scca <- function(x, dim=1, plot=FALSE, ...)
 {
    dim <- as.integer(dim)
    if(!is.integer(dim) || dim < 1 || dim > x$ndim) {
@@ -697,15 +706,17 @@ plot2d.cv.scca <- function(x, dim=1, plot=FALSE)
       nz.y=as.numeric(x$nzero.y[dim,,]),
       lambda1=rep(x$lambda1, length(x$lambda2)),
       lambda2=rep(x$lambda2, each=length(x$lambda1)))
-   g1 <- ggplot(rd, aes(x=lambda1, y=lambda2, fill=r))
+   best <- data.frame(lambda1=x$best.lambda1, lambda2=x$best.lambda2)
+   g1 <- ggplot(rd, aes(x=.data$lambda1, y=.data$lambda2, fill=.data$r))
    g1 <- g1 + geom_raster()
-   g1 <- g1 + geom_contour(aes(z=r), bins=50, colour="white") + theme_bw()
+   g1 <- g1 + geom_contour(aes(x=.data$lambda1, y=.data$lambda2, z=.data$r),
+      bins=50, colour="white", inherit.aes=FALSE)
+   g1 <- g1 + theme_bw()
    g1 <- g1 + scale_fill_viridis_c("Correlation")
    g1 <- g1 + scale_x_continuous(expression(lambda[1]))
    g1 <- g1 + scale_y_continuous(expression(lambda[2]))
-   g1 <- g1 + geom_point(aes(x=x.best.lambda1, y=x.best.lambda2),
-      data=data.frame(x$best.lambda1, x$best.lambda2),
-      shape="+", size=8, fill="black")
+   g1 <- g1 + geom_point(aes(x=.data$lambda1, y=.data$lambda2), data=best,
+      shape="+", size=8, inherit.aes=FALSE)
    if(plot) {
       print(g1)
    }

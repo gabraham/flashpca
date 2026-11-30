@@ -18,7 +18,7 @@ person is from}
 \url{ftp://ftp.ncbi.nlm.nih.gov/hapmap/genotypes/}
 }
 \usage{
-hm3.chr1
+data(hm3.chr1)
 }
 \description{
 A dataset containing (LD-thinned)

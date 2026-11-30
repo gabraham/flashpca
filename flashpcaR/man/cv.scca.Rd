@@ -33,6 +33,11 @@ supported.}
 
 \item{nfolds}{Integer. The number of cross-validation folds.}
 
+\item{folds}{Integer vector, with one element for each sample, giving the
+cross-validation fold (1, 2, ...) that the sample belongs to. If
+supplied, it overrides \code{nfolds}; by default the samples are assigned
+to folds at random.}
+
 \item{opt.dim}{Integer. Which dimension to select the optimal penalties
 for.}
 

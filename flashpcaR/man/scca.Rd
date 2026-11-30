@@ -67,7 +67,7 @@ use all available threads. A single thread is always used in a forked R
 process (e.g., within parallel::mclapply).}
 
 \item{check_geno}{Logical. Whether to explicitly check if the matrices
-X and Y contain values other than {0, 1, 2}, when standx/standy="binom"/"binom2". This can
+X and Y contain values other than \{0, 1, 2\}, when standx/standy="binom"/"binom2". This can
 be set to FALSE if you are sure your matrices only contain these values
 (only matters when using "binom" or "binom2").}
 

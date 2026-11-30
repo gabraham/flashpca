@@ -26,7 +26,7 @@
 #' @param verbose Logical. Verbose output.
 #' 
 #' @param check_geno Logical. Whether to explicitly check if the matrix X
-#' contains values other than {0, 1, 2}, when stand="binom". This can be
+#' contains values other than \{0, 1, 2\}, when stand="binom". This can be
 #' be set to FALSE if you are sure your matrix only contains these values
 #' (only matters when using stand="binom").
 #'
@@ -46,11 +46,11 @@
 #' \code{project} projects data Z onto existing principal components (PCs), i.e.,
 #' \deqn{P_z = Z V} where V is the matrix of SNPs loadings. The projected data
 #' must match the original data used to derive the PCs in terms of
-#' \describe{
-#'   \item{}{Same SNPs, in the same order}
-#'   \item{}{Same alleles and reference alleles}
-#'   \item{}{Same divisor specified (although not strictly necessary}.
-#'}
+#' \itemize{
+#'   \item Same SNPs, in the same order
+#'   \item Same alleles and reference alleles
+#'   \item Same divisor specified (although not strictly necessary).
+#' }
 #'
 #' @return \code{project} returns a list containing the following components:
 #' \describe{  

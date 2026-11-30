@@ -12,6 +12,10 @@
 \item{dim}{Integer. Which dimension to plot (all will be plotted by
 default).}
 
+\item{type}{Character. What to show on the x axis: the number of variables
+in X with a non-zero weight ("nzero", the default), or the penalty
+lambda1 ("penalty").}
+
 \item{...}{Other arguments that will be passed to \code{plot}.}
 }
 \description{

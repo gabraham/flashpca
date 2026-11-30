@@ -27,6 +27,11 @@ Unreleased
 * The Makefile no longer passes -msse2 on Apple Silicon Macs, where the
   compiler rejects it
 * On Windows, reading more than 2GB of genotypes in one block failed
+* Tests of the flashpca program ("make test"), with reference results from
+  flashpca 2.0
+* Compiled with -fno-finite-math-only, since NaN is used for SNPs that are
+  missing in all samples
+* flashpcaR: documentation fixes (plot2d is now documented)
 * Tested on Linux (x86-64 and ARM64), with gcc and clang, and as a Windows
   build; added a GitHub Actions workflow that checks flashpcaR and builds
   flashpca on Linux, macOS, and Windows

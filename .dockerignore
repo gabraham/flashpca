@@ -1,0 +1,5 @@
+.git
+*.o
+flashpca
+flashpca_x86-64
+tests/test_bedops

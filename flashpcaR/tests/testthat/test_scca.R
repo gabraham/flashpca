@@ -257,3 +257,22 @@ test_that("Testing cv.scca with a single pair of penalties, using foreach", {
    expect_true(is.finite(s2$best.corr))
    expect_equal(s1, s2)
 })
+
+test_that("Testing plotting of cv.scca results", {
+   s <- suppressWarnings(cv.scca(X, Y, lambda1=c(1e-3, 1e-2),
+      lambda2=c(1e-3, 1e-2), ndim=2, nfolds=3, standx="none",
+      standy="none"))
+
+   g <- plot2d(s, dim=1)
+   expect_is(g, "ggplot")
+   # all the layers can be built, without warnings
+   expect_silent(b <- ggplot2::ggplot_build(g))
+   expect_equal(length(b$data), 3)
+   expect_error(plot2d(s, dim=3))
+
+   pdf(NULL)
+   on.exit(dev.off())
+   expect_silent(plot(s, dim=1))
+   expect_silent(plot(s, dim=2, type="penalty"))
+   expect_error(plot(structure(list(), class="scca")))
+})

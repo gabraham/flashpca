@@ -12,8 +12,8 @@ test_that("Testing a missing PLINK fileset is an error", {
    Y <- matrix(rnorm(20), 10, 2)
    expect_error(ucca("/nonexistent/fileset", Y, standx="binom2", standy="sd",
       check_fam=FALSE), "Error reading file")
-   expect_error(scca("/nonexistent/fileset", Y, lambda1=1e-3, lambda2=1e-3,
-      ndim=1, check_fam=FALSE))
+   expect_error(suppressWarnings(scca("/nonexistent/fileset", Y,
+      lambda1=1e-3, lambda2=1e-3, ndim=1, check_fam=FALSE)))
 })
 
 test_that("Testing UCCA of PLINK data without checking the fam file", {

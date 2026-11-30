@@ -1,0 +1,12 @@
+# Runs of flashpca whose output is compared with tests/reference/<name>.
+# Format: name|arguments, where {CHR1} is the example fileset in flashpcaR
+# and {DATA} is tests/data. See run_tests.sh and make_reference.sh.
+pca|--bfile {CHR1} --ndim 5 --outload loadings.txt --outmeansd meansd.txt
+pca_binom_n1|--bfile {CHR1} --ndim 10 --standx binom --div n1 --outload loadings.txt
+pca_div_none|--bfile {CHR1} --ndim 5 --div none
+ucca|--bfile {CHR1} --ucca --pheno {DATA}/pheno.txt
+scca|--bfile {CHR1} --scca --pheno {DATA}/pheno.txt --lambda1 1e-3 --lambda2 1e-2 --ndim 3
+edge40|--bfile {DATA}/edge40 --ndim 5 --outload loadings.txt --outmeansd meansd.txt
+edge41|--bfile {DATA}/edge41 --ndim 5 --outload loadings.txt --outmeansd meansd.txt
+edge42|--bfile {DATA}/edge42 --ndim 5 --outload loadings.txt --outmeansd meansd.txt
+edge43|--bfile {DATA}/edge43 --ndim 5 --outload loadings.txt --outmeansd meansd.txt
