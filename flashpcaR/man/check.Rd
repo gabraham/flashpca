@@ -9,7 +9,7 @@ check(
   evec,
   eval,
   stand = c("binom2", "binom", "sd", "center", "none"),
-  divisor = "p",
+  divisor = c("p", "n1", "none"),
   block_size = 1000,
   verbose = FALSE,
   check_geno = TRUE,

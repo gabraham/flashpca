@@ -54,7 +54,8 @@ int main(int argc, char * argv[])
 	 "size of block for, in number of SNPs")
       ("numthreads,n", po::value<int>(),
 	 "set number of OpenMP threads (default: all available)")
-      ("seed", po::value<long>(), "set random seed")
+      ("seed", po::value<long>(),
+	 "set random seed (for --scca; PCA doesn't use random numbers)")
       ("bed", po::value<std::string>(), "PLINK bed file")
       ("bim", po::value<std::string>(), "PLINK bim file")
       ("fam", po::value<std::string>(), "PLINK fam file")

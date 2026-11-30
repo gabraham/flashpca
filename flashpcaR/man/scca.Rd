@@ -17,7 +17,7 @@ scca(
   tol = 1e-04,
   seed = 1L,
   verbose = FALSE,
-  num_threads = 1,
+  num_threads = 0,
   check_geno = TRUE,
   check_fam = TRUE,
   check_bim = TRUE,
@@ -62,9 +62,9 @@ eigenvalues by number of rows of X minus 1 ("n1") or none ("none").}
 \item{verbose}{Logical.}
 
 \item{num_threads}{Integer. Number of OpenMP threads to use (when
-flashpcaR has been compiled with OpenMP support); 0 uses all available
-threads. A single thread is always used in a forked R process (e.g.,
-within parallel::mclapply).}
+flashpcaR has been compiled with OpenMP support). The default, 0, is to
+use all available threads. A single thread is always used in a forked R
+process (e.g., within parallel::mclapply).}
 
 \item{check_geno}{Logical. Whether to explicitly check if the matrices
 X and Y contain values other than {0, 1, 2}, when standx/standy="binom"/"binom2". This can

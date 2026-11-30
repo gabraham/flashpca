@@ -38,7 +38,8 @@ rows of X minus 1 ("n1") or none ("none").}
 
 \item{tol}{Numeric. Tolerance for determining PCA convergence.}
 
-\item{seed}{Integer. Seed for random number generator.}
+\item{seed}{Integer. Currently has no effect: the PCA always starts from
+the same vector, so that its results are reproducible.}
 
 \item{block_size}{Integer. Block size (number of SNPs read at a time) for
 PCA on PLINK files. Small values are rounded up so that a block is at

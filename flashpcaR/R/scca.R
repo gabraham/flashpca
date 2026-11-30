@@ -35,9 +35,9 @@
 #' @param verbose Logical.
 #'
 #' @param num_threads Integer. Number of OpenMP threads to use (when
-#' flashpcaR has been compiled with OpenMP support); 0 uses all available
-#' threads. A single thread is always used in a forked R process (e.g.,
-#' within parallel::mclapply).
+#' flashpcaR has been compiled with OpenMP support). The default, 0, is to
+#' use all available threads. A single thread is always used in a forked R
+#' process (e.g., within parallel::mclapply).
 #'
 #' @param check_geno Logical. Whether to explicitly check if the matrices
 #' X and Y contain values other than {0, 1, 2}, when standx/standy="binom"/"binom2". This can
@@ -101,7 +101,7 @@ scca <- function(X, Y, lambda1=0, lambda2=0,
    standx=c("binom2", "binom", "sd", "center", "none"),
    standy=c("binom2", "binom", "sd", "center", "none"),
    ndim=10, divisor=c("n1", "none"),
-   maxiter=1e3, tol=1e-4, seed=1L, verbose=FALSE, num_threads=1,
+   maxiter=1e3, tol=1e-4, seed=1L, verbose=FALSE, num_threads=0,
    check_geno=TRUE, check_fam=TRUE, check_bim=TRUE,
    V=NULL, block_size=500, simplify=TRUE)
 {
@@ -119,7 +119,7 @@ scca <- function(X, Y, lambda1=0, lambda2=0,
    if(!is.numeric(Y)) {
       stop("Y must be a numeric matrix")
    } else if(any(is.na(Y))) {
-       warning("Y cantains missing values, will be mean imputed")
+       warning("Y contains missing values, will be mean imputed")
    }
 
    Y <- cbind(Y)
@@ -128,7 +128,7 @@ scca <- function(X, Y, lambda1=0, lambda2=0,
 
    if(is.numeric(X)) {
       if(any(is.na(X))) {
-	 warning("X cantains missing values, will be mean imputed")
+	 warning("X contains missing values, will be mean imputed")
       }
 
       if(ncol(X) < 2) {
@@ -234,16 +234,13 @@ scca <- function(X, Y, lambda1=0, lambda2=0,
       l1 <- 1e-9
       l2 <- 1e-9
       if(is.character(X)) {
-	 x0 <- try(scca_plink_internal(X, Y, l1, l2, ndim,
+	 x0 <- scca_plink_internal(X, Y, l1, l2, ndim,
 	    standx_i, standy_i, div, seed, maxiter, tol,
-	     verbose, num_threads, block_size, useV, V))
+	     verbose, num_threads, block_size, useV, V)
       } else {
-	 x0 <- try(scca_internal(X, Y, l1, l2, ndim,
+	 x0 <- scca_internal(X, Y, l1, l2, ndim,
 	    standx_i, standy_i, div, seed, maxiter, tol,
-	    verbose, num_threads, useV, V))
-      }
-      if(is(x0, "try-error")) {
-	 return(NULL)
+	    verbose, num_threads, useV, V)
       }
       V <- x0$V
    }
@@ -291,30 +288,21 @@ scca <- function(X, Y, lambda1=0, lambda2=0,
 
    func <- ifelse(is.character(X), scca_plink_internal2, scca_internal2)
 
-   res <- try(
-      lapply(lambda1, function(l1) {
-         lapply(lambda2, function(l2) {
-            s <- func(X, Y, l1, l2, ndim,
-               standx_i, standy_i, div, seed, maxiter, tol,
-               verbose, num_threads, useV, V)
-	    s
-         })
+   res <- lapply(lambda1, function(l1) {
+      lapply(lambda2, function(l2) {
+	 func(X, Y, l1, l2, ndim,
+	    standx_i, standy_i, div, seed, maxiter, tol,
+	    verbose, num_threads, useV, V)
       })
-   )
-   if(is(res, "try-error")) {
-      NULL
+   })
+
+   if(simplify && length(lambda1) == 1 && length(lambda2) == 1) {
+      x <- res[[1]][[1]]
+      class(x) <- "scca"
+      x
    } else {
-      #if(!is.character(X)) {
-	 #rownames(res$result) <- colnames(X)
-      #}
-      if(simplify && length(lambda1) == 1 && length(lambda2) == 1) {
-	 x <- res[[1]][[1]]
-	 class(x) <- "scca"
-	 x
-      } else {
-	 class(res) <- "scca-list"
-	 res
-      }
+      class(res) <- "scca-list"
+      res
    }
 }
 
@@ -429,7 +417,7 @@ cv.scca <- function(X, Y,
       stop("opt.dim must be between 1 and ndim")
    }
 
-   if(!is.logical(init)) stop("init muct be TRUE or FALSE")
+   if(!is.logical(init)) stop("init must be TRUE or FALSE")
 
    if(!is.null(folds)) {
       folds <- as.integer(folds)

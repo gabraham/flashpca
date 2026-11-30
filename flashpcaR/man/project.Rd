@@ -10,7 +10,7 @@ project(
   orig_mean = NULL,
   orig_sd = NULL,
   ref_alleles = NULL,
-  divisor = "p",
+  divisor = c("p", "n1", "none"),
   block_size = 1000,
   verbose = FALSE,
   check_geno = TRUE,

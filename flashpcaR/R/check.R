@@ -59,7 +59,7 @@
 #' @export
 check <- function(X, evec, eval,
    stand=c("binom2", "binom", "sd", "center", "none"),
-   divisor="p", block_size=1000, verbose=FALSE,
+   divisor=c("p", "n1", "none"), block_size=1000, verbose=FALSE,
    check_geno=TRUE, check_fam=TRUE, num_threads=0)
 {
    num_threads <- check_num_threads(num_threads)
@@ -129,19 +129,13 @@ check <- function(X, evec, eval,
       storage.mode(X) <- "numeric"
    }
 
-   res <- try(
-      if(is.character(X)) {
-	 check_plink_internal(X, stand_i, evec, eval, block_size, div,
-	    verbose, num_threads)
-      } else {
-	 check_internal(X, stand_i, evec, eval, div, verbose, num_threads)
-      }
-   )
-   class(res) <- "flashpca.check"
-   if(is(res, "try-error")) {
-      NULL
+   res <- if(is.character(X)) {
+      check_plink_internal(X, stand_i, evec, eval, block_size, div,
+	 verbose, num_threads)
    } else {
-      res
+      check_internal(X, stand_i, evec, eval, div, verbose, num_threads)
    }
+   class(res) <- "flashpca.check"
+   res
 }
 

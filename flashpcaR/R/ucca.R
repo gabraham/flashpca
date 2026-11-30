@@ -121,7 +121,7 @@ ucca <- function(X, Y,
          stop(paste0("The number of rows in ", X, ".fam and Y don't match"))
       }
       rm(fam)
-   } else {
+   } else if(is.numeric(X)) {
       if(ncol(Y) > nrow(X)) {
 	 stop(paste(
 	    "The phenotype matrix Y cannot have more columns than",
@@ -160,23 +160,17 @@ ucca <- function(X, Y,
    standx_i <- std[standx]
    standy_i <- std[standy]
 
-   res <- try(
-      if(is.character(X)) {
-	 ucca_plink_internal(X, Y, standx_i, standy_i, verbose)
-      } else {
-	 ucca_internal(X, Y, standx_i, standy_i, verbose)
-      }
-   )
-   class(res) <- "ucca"
-   res$npheno <- ncol(Y)
-   if(is(res, "try-error")) {
-      NULL
+   res <- if(is.character(X)) {
+      ucca_plink_internal(X, Y, standx_i, standy_i, verbose)
    } else {
-      if(!is.character(X)) {
-	 rownames(res$result) <- colnames(X)
-      }
-      res
+      ucca_internal(X, Y, standx_i, standy_i, verbose)
    }
+   res$npheno <- ncol(Y)
+   class(res) <- "ucca"
+   if(!is.character(X)) {
+      rownames(res$result) <- colnames(X)
+   }
+   res
 }
 
 #' Prints a UCCA object

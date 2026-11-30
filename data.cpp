@@ -633,7 +633,7 @@ NamedMatrixWrapper read_MAF(const char *filename,
       }
       else {
 	 if(tokens[1].compare(snp_ids[i]) != 0) {
-	    std::cout << tokens[1] << "  " << snp_ids[i] << std::endl;
+	    STDOUT << tokens[1] << "  " << snp_ids[i] << std::endl;
 	    std::string err = std::string("Error reading file '")
 	       + filename + "': inconsistent SNP id at row':" + std::to_string(i);
 	    throw std::runtime_error(err);

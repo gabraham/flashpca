@@ -12,6 +12,18 @@ Unreleased
 * flashpcaR: cv.scca(parallel=TRUE) now gives the same results as
   parallel=FALSE; previously it ignored the initialisation, and failed when
   given a single pair of penalties
+* flashpcaR: errors are now reported as R errors. Previously flashpca(),
+  check(), project(), ucca() and scca() printed the message and returned an
+  object containing it (or NULL)
+* When the eigen-decomposition doesn't converge, the reason is reported
+  instead of "unknown exception"
+* flashpcaR: check() and project() accept divisor="n1" and "none"
+* SNPs without any variation (monomorphic, or missing in all samples) no
+  longer make ucca() fail (their statistics are NA), and are accepted by
+  project() in the standard deviations returned by flashpca()
+* flashpcaR: ucca() on PLINK data with check_fam=FALSE always failed
+* flashpcaR: scca() uses all available threads by default (num_threads=0),
+  like flashpca()
 * The Makefile no longer passes -msse2 on Apple Silicon Macs, where the
   compiler rejects it
 * On Windows, reading more than 2GB of genotypes in one block failed

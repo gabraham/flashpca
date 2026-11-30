@@ -59,7 +59,7 @@ See [Releases](https://github.com/gabraham/flashpca/releases) for statically-lin
 
 To get the latest version:
    ```bash
-   git clone git://github.com/gabraham/flashpca
+   git clone https://github.com/gabraham/flashpca
    ```
 
 ### Requirements

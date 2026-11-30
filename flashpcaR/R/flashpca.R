@@ -17,7 +17,8 @@
 #'
 #' @param tol Numeric. Tolerance for determining PCA convergence.
 #'
-#' @param seed Integer. Seed for random number generator.
+#' @param seed Integer. Currently has no effect: the PCA always starts from
+#' the same vector, so that its results are reproducible.
 #'
 #' @param block_size Integer. Block size (number of SNPs read at a time) for
 #' PCA on PLINK files. Small values are rounded up so that a block is at
@@ -189,27 +190,21 @@ flashpca <- function(X, ndim=10,
       storage.mode(X) <- "numeric"
    }
 
-   res <- try(
-      if(is.character(X)) {
-	 flashpca_plink_internal(X, stand_i, ndim, div,
-	    maxiter, block_size, tol, seed,
-	    verbose, do_loadings, return_scale, num_threads)
-      } else {
-	 s <- flashpca_internal(X, stand_i, ndim, div, maxiter,
-	    tol, seed, verbose, do_loadings, return_scale, num_threads)
-	 if(!is.null(rownames(X))) {
-	    rownames(s$vectors) <- rownames(X)
-	    rownames(s$projection) <- rownames(X)
-	 }
-	 s
-      }
-   )
-   class(res) <- "flashpca"
-   if(is(res, "try-error")) {
-      NULL
+   res <- if(is.character(X)) {
+      flashpca_plink_internal(X, stand_i, ndim, div,
+	 maxiter, block_size, tol, seed,
+	 verbose, do_loadings, return_scale, num_threads)
    } else {
-      res
+      s <- flashpca_internal(X, stand_i, ndim, div, maxiter,
+	 tol, seed, verbose, do_loadings, return_scale, num_threads)
+      if(!is.null(rownames(X))) {
+	 rownames(s$vectors) <- rownames(X)
+	 rownames(s$projection) <- rownames(X)
+      }
+      s
    }
+   class(res) <- "flashpca"
+   res
 }
 
 #' Prints a flashpca object

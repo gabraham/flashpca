@@ -8,6 +8,9 @@
  * All rights reserved.
  */
 
+#include <cmath>
+#include <limits>
+
 #include "randompca.h"
 #include "util.h"
 #include "svdwide.h"
@@ -177,6 +180,14 @@ ArrayXXd wilks(const ArrayXd& r2, unsigned int n, unsigned int k)
 
    for(unsigned int i = 0 ; i < lambda.size() ; i++)
    {
+      // SNPs without any variation (monomorphic, or missing in all samples)
+      // have no defined correlation with anything
+      if(!std::isfinite(r2(i)) || !std::isfinite(res(i, 1)))
+      {
+	 res.row(i).setConstant(std::numeric_limits<double>::quiet_NaN());
+	 continue;
+      }
+
       //double fstat = (1 - lambda(i)) / lambda(i) * (n - k - 1) / k;
       res(i, 2) = cdf(complement(pf, res(i, 1)));
    }
@@ -221,7 +232,7 @@ void RandomPCA::pca_fast(MatrixXd& X, unsigned int block_size,
    }
    else
    {
-      throw new std::runtime_error(
+      throw std::runtime_error(
 	 std::string("Spectra eigen-decomposition was not successful")
 	    + ", status: " + std::to_string(status));
    }
@@ -267,7 +278,7 @@ void RandomPCA::pca_fast(Data& dat, unsigned int block_size,
    }
    else
    {
-      throw new std::runtime_error(
+      throw std::runtime_error(
 	 std::string("Spectra eigen-decomposition was not successful")
 	    + ", status: " + std::to_string(status));
    }

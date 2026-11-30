@@ -61,7 +61,8 @@
 #' @importFrom utils read.table
 #' @export
 project <- function(X, loadings, orig_mean=NULL, orig_sd=NULL,
-   ref_alleles=NULL, divisor="p", block_size=1000, verbose=FALSE,
+   ref_alleles=NULL, divisor=c("p", "n1", "none"), block_size=1000,
+   verbose=FALSE,
    check_geno=TRUE, check_bim=TRUE, num_threads=0)
 {
    num_threads <- check_num_threads(num_threads)
@@ -89,18 +90,17 @@ project <- function(X, loadings, orig_mean=NULL, orig_sd=NULL,
       } else if(length(orig_sd) != ncol(X)) {
 	 stop("The number of rows in X and length ",
 	    "of orig_sd don't match")
-      } else if(any(orig_sd <= 0)) {
-	 stop("orig_sd cannot be zero or negative")
+      } else if(any(orig_sd < 0, na.rm=TRUE)) {
+	 stop("orig_sd cannot be negative")
       }
 
-      X <- scale(X, center=orig_mean, scale=orig_sd)
-      for(j in 1:ncol(X)) {
-	 w <- is.na(X[,j])
-	 if(any(w)) {
-	    X[w, j] <- 0
-	 }
-      }
-      n <- nrow(X)
+      # SNPs without any variation in the original data (a standard
+      # deviation of zero, or missing) don't contribute to the projection
+      novar <- is.na(orig_sd) | orig_sd == 0 | is.na(orig_mean)
+      X <- scale(X, center=ifelse(novar, 0, orig_mean),
+	 scale=ifelse(novar, 1, orig_sd))
+      X[, novar] <- 0
+      X[is.na(X)] <- 0
    } else if(is.character(X)) {
       #if(!stand %in% c("binom", "binom2")) {
       #   stop("When using PLINK data, ",
@@ -114,24 +114,21 @@ project <- function(X, loadings, orig_mean=NULL, orig_sd=NULL,
 	       " and the number of columns in the loadings don't match")
 	 } else if(any(bim[,2] != names(ref_alleles))) {
 	    stop("The SNP names in ", X, ".bim",
-	       "do not match the names of the ref_alleles vector")
+	       " do not match the names of the ref_alleles vector")
 	 } else if(any(bim[,5] != ref_alleles)) {
 	    stop("The reference alleles in ", X, ".bim",
-	       "do not match the ref_alleles vector")
+	       " do not match the ref_alleles vector")
 	 } else if(length(orig_mean) != nrow(bim)){
 	    stop("The number of rows in ", X, ".bim",
 	       " and the length of orig_mean don't match")
 	 } else if(length(orig_sd) != nrow(bim)){
 	    stop("The number of rows in ", X, ".bim",
 	       " and the length of orig_sd don't match")
-	 } else if(any(orig_sd <= 0)) {
-	    stop("orig_sd cannot be zero or negative")
 	 }
 	 rm(bim)
-	 fam <- read.table(paste0(X, ".fam"), header=FALSE, sep="",
-	    stringsAsFactors=FALSE)
-	 n <- nrow(fam)
-	 rm(fam)
+      }
+      if(any(orig_sd < 0, na.rm=TRUE)) {
+	 stop("orig_sd cannot be negative")
       }
    } else {
       stop("X must be a numeric matrix or a string naming a PLINK fileset")
@@ -144,32 +141,24 @@ project <- function(X, loadings, orig_mean=NULL, orig_sd=NULL,
    )
    div <- divisors[divisor]
 
-   divisors_val <- c(
-      "p"=nrow(loadings),
-      "n1"=n,
-      "none"=1
-   )
-   div_val <- divisors_val[divisor]
-
    # If the matrix is integer, Rcpp will throw an exception
    if(is.numeric(X)) {
       storage.mode(X) <- "numeric"
    }
 
-   res <- try(
-      if(is.character(X)) {
-	 project_plink_internal(X, loadings, ref_alleles,
-	    orig_mean, orig_sd, block_size, div, verbose, num_threads)
-      } else {
-	 # projection will automatically inherit rownames(X) 
-	 list(projection=X %*% loadings / sqrt(div_val))
-      }
-   )
-   class(res) <- "flashpca.projection"
-   if(is(res, "try-error")) {
-      NULL
+   res <- if(is.character(X)) {
+      project_plink_internal(X, loadings, ref_alleles,
+	 orig_mean, orig_sd, block_size, div, verbose, num_threads)
    } else {
-      res
+      # Same divisors as for PLINK data
+      div_val <- switch(divisor,
+	 "p"=nrow(loadings),
+	 "n1"=nrow(X) - 1,
+	 "none"=1)
+      # projection will automatically inherit rownames(X)
+      list(projection=X %*% loadings / sqrt(div_val))
    }
+   class(res) <- "flashpca.projection"
+   res
 }
 
