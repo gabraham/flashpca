@@ -22,6 +22,19 @@
 
 #include <Spectra/SymEigsSolver.h>
 
+// Spectra 1.0 changed the interface of its solvers. Versions from 1.0 on
+// ship Util/Version.h; older ones (including the copy bundled with the
+// RSpectra R package, as of RSpectra 0.16) do not.
+#if !defined(SPECTRA_MAJOR_VERSION) && defined(__has_include)
+#if __has_include(<Spectra/Util/Version.h>)
+#include <Spectra/Util/Version.h>
+#endif
+#endif
+
+#if defined(SPECTRA_MAJOR_VERSION) && SPECTRA_MAJOR_VERSION >= 1
+#define FLASHPCA_SPECTRA_V1 1
+#endif
+
 #include "data.h"
 
 using namespace Eigen;

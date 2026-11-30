@@ -13,6 +13,72 @@
 #include "svdwide.h"
 #include "svdtall.h"
 
+// Finds the ndim largest eigenvalues, and their eigenvectors, of the
+// symmetric operator op, using either interface of Spectra. Returns true on
+// success, otherwise status holds Spectra's status code.
+#ifdef FLASHPCA_SPECTRA_V1
+
+// Spectra >= 1.0 requires a Scalar type and a const perform_op()
+template <typename Op>
+class SpectraOp
+{
+   public:
+      typedef double Scalar;
+
+      explicit SpectraOp(Op& op_): op(op_) {}
+      inline Eigen::Index rows() const { return op.rows(); }
+      inline Eigen::Index cols() const { return op.cols(); }
+      inline void perform_op(const double *x_in, double *y_out) const
+      {
+	 op.perform_op(x_in, y_out);
+      }
+
+   private:
+      Op& op;
+};
+
+template <typename Op>
+static bool spectra_eigs(Op& op, unsigned int ndim, unsigned int maxiter,
+   double tol, MatrixXd& U, VectorXd& d, int& status)
+{
+   SpectraOp<Op> sop(op);
+   Spectra::SymEigsSolver<SpectraOp<Op> > eigs(sop, ndim, ndim * 2 + 1);
+
+   eigs.init();
+   eigs.compute(Spectra::SortRule::LargestAlge, maxiter, tol);
+
+   status = static_cast<int>(eigs.info());
+   if(eigs.info() != Spectra::CompInfo::Successful)
+      return false;
+
+   U = eigs.eigenvectors();
+   d = eigs.eigenvalues();
+   return true;
+}
+
+#else
+
+template <typename Op>
+static bool spectra_eigs(Op& op, unsigned int ndim, unsigned int maxiter,
+   double tol, MatrixXd& U, VectorXd& d, int& status)
+{
+   Spectra::SymEigsSolver<double,
+      Spectra::LARGEST_ALGE, Op> eigs(&op, ndim, ndim * 2 + 1);
+
+   eigs.init();
+   eigs.compute(maxiter, tol);
+
+   status = eigs.info();
+   if(eigs.info() != Spectra::SUCCESSFUL)
+      return false;
+
+   U = eigs.eigenvectors();
+   d = eigs.eigenvalues();
+   return true;
+}
+
+#endif
+
 MatrixXd make_gaussian(unsigned int rows, unsigned int cols, long seed)
 {
    boost::random::mt19937 rng;
@@ -129,11 +195,8 @@ void RandomPCA::pca_fast(MatrixXd& X, unsigned int block_size,
    p = X.cols();
 
    SVDWide op(X, verbose);
-   Spectra::SymEigsSolver<double,
-      Spectra::LARGEST_ALGE, SVDWide> eigs(&op, ndim, ndim * 2 + 1);
-
-   eigs.init();
-   eigs.compute(maxiter, tol);
+   int status = 0;
+   bool ok = spectra_eigs(op, ndim, maxiter, tol, U, d, status);
 
    double div = 1;
    if(divisor == DIVISOR_N1)
@@ -141,11 +204,10 @@ void RandomPCA::pca_fast(MatrixXd& X, unsigned int block_size,
    else if(divisor == DIVISOR_P)
       div = p;
 
-   if(eigs.info() == Spectra::SUCCESSFUL)
+   if(ok)
    {
-      U = eigs.eigenvectors();
       // Note: _eigenvalues_, not singular values
-      d = eigs.eigenvalues().array() / div;
+      d = d.array() / div;
       if(do_loadings)
       {
          VectorXd s = d.array().sqrt().inverse() / sqrt(div);
@@ -161,7 +223,7 @@ void RandomPCA::pca_fast(MatrixXd& X, unsigned int block_size,
    {
       throw new std::runtime_error(
 	 std::string("Spectra eigen-decomposition was not successful")
-	    + ", status: " + std::to_string(eigs.info()));
+	    + ", status: " + std::to_string(status));
    }
 }
 
@@ -171,11 +233,8 @@ void RandomPCA::pca_fast(Data& dat, unsigned int block_size,
 {
    unsigned int N = dat.N, p = dat.nsnps;
    SVDWideOnline op(dat, block_size, stand_method_x, verbose);
-   Spectra::SymEigsSolver<double, Spectra::LARGEST_ALGE,
-      SVDWideOnline> eigs(&op, ndim, ndim * 2 + 1);
-
-   eigs.init();
-   eigs.compute(maxiter, tol);
+   int status = 0;
+   bool ok = spectra_eigs(op, ndim, maxiter, tol, U, d, status);
 
    double div = 1;
    if(divisor == DIVISOR_N1)
@@ -183,11 +242,10 @@ void RandomPCA::pca_fast(Data& dat, unsigned int block_size,
    else if(divisor == DIVISOR_P)
       div = p;
 
-   if(eigs.info() == Spectra::SUCCESSFUL)
+   if(ok)
    {
-      U = eigs.eigenvectors();
       // Note: _eigenvalues_, not singular values
-      d = eigs.eigenvalues().array() / div;
+      d = d.array() / div;
       if(do_loadings)
       {
          verbose && STDOUT << "Computing loadings" << std::endl;
@@ -211,7 +269,7 @@ void RandomPCA::pca_fast(Data& dat, unsigned int block_size,
    {
       throw new std::runtime_error(
 	 std::string("Spectra eigen-decomposition was not successful")
-	    + ", status: " + std::to_string(eigs.info()));
+	    + ", status: " + std::to_string(status));
    }
 }
 
@@ -222,7 +280,9 @@ double inline sign_scalar(double x)
 
 VectorXd inline soft_thresh(VectorXd& a, double b)
 {
-   VectorXd s = a.unaryExpr(std::ptr_fun(sign_scalar));
+   VectorXd s(a.size());
+   for(unsigned int i = 0 ; i < a.size() ; i++)
+      s(i) = sign_scalar(a(i));
    VectorXd d = a.array().abs() - b;
    VectorXd z = (d.array() < 0).select(0, d);
    return s.array() * z.array();

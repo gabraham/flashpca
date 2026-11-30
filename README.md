@@ -67,10 +67,11 @@ To get the latest version:
 On Linux:
 
 * 64-bit OS
-* g++ compiler
-* Eigen (http://eigen.tuxfamily.org), v3.2 or higher
+* g++ compiler supporting C++14
+* Eigen (https://eigen.tuxfamily.org), v3.2 or higher
    (if you get a compile error ``error: no match for 'operator/' in '1 / ((Eigen::MatrixBase...`` you'll need a more recent Eigen)
-* Spectra (https://github.com/yixuan/spectra/)
+* Spectra (https://github.com/yixuan/spectra/), either the 0.x or the 1.x
+   series
 * Boost (http://www.boost.org/), specifically boost_program_options/boost_program_options-mt.
 * libgomp for openmp support
 * Recommended: plink2 (https://www.cog-genomics.org/plink2) for SNP
@@ -111,8 +112,16 @@ headers and Boost headers and libraries on your system. The default values for t
       SPECTRA_INC=/opt/spectra
    ```
 
- Recent versions of Boost need a more recent C++ standard than the default
- (C++11), which can be set using `make all CXXSTD=c++14 ...`.
+ flashpca is compiled as C++14 by default, as required by current versions
+ of Boost and Eigen. It has been tested with Eigen 3.4.0 and 5.0.1, Spectra
+ 0.8.1 and 1.2.0, and Boost 1.88 and 1.92. A different standard can be
+ selected using, e.g., `make all CXXSTD=c++17 ...`, or `CXXSTD=c++11` for
+ older compilers together with older versions of the libraries.
+
+ Note that Spectra 1.x converges along a slightly different path from
+ Spectra 0.x, so results from builds using different versions of Spectra
+ agree to within the convergence tolerance (see `--tol`) rather than
+ exactly, and an eigenvector may come out with the opposite sign.
 
 ### Docker example
 

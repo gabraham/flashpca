@@ -1,5 +1,5 @@
 Package: flashpcaR
-Depends: R(>= 3.0.2)
+Depends: R(>= 3.4.0)
 Type: Package
 Title: R Interface to FlashPCA
 Version: 2.1
@@ -21,6 +21,7 @@ BugReports:
 License:
    GPL (>= 3)
 NeedsCompilation: yes
+SystemRequirements: C++17
 Imports: 
     Rcpp (>= 0.11.1), methods, abind, ggplot2
 LinkingTo:

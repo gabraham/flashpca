@@ -5,6 +5,9 @@ Unreleased
 * All available cores are used by default (see --numthreads)
 * The block size derived from --memory now refers to packed genotypes, so far
   more SNPs fit in a block
+* Builds against current versions of the libraries: Spectra 1.x as well as
+  0.x, Eigen 5, Boost 1.92, and for flashpcaR, BH 1.90 (the default C++
+  standard is now C++14 for flashpca and C++17 for flashpcaR)
 
 Version 2.0
 15-Dec-2016

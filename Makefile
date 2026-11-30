@@ -8,8 +8,10 @@ BOOST_INC=/usr/local/include/boost
 BOOST_LIB=/usr/local/lib
 SPECTRA_INC=spectra/include
 
-# Recent versions of Boost need a later standard, e.g., make CXXSTD=c++14
-CXXSTD=c++11
+# Current versions of Boost and Eigen need at least C++14. Older compilers
+# can use, e.g., make CXXSTD=c++11 together with older versions of the
+# libraries.
+CXXSTD=c++14
 
 all: flashpca
 static: flashpca_x86-64
