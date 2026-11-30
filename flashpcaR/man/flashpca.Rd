@@ -17,7 +17,8 @@ flashpca(
   do_loadings = FALSE,
   check_geno = TRUE,
   return_scale = TRUE,
-  num_threads = 0
+  num_threads = 0,
+  fix_sign = FALSE
 )
 }
 \arguments{
@@ -65,6 +66,11 @@ flashpcaR has been compiled with OpenMP support). The default, 0, is to
 use all available threads; this number can also be limited by setting the
 environment variable OMP_NUM_THREADS before starting R. A single thread
 is always used in a forked R process (e.g., within parallel::mclapply).}
+
+\item{fix_sign}{Logical. The sign of an eigenvector is arbitrary, and can
+differ between platforms and versions of flashpca. If TRUE, each
+eigenvector (and the corresponding projection and loadings) is given the
+sign that makes its element with the largest absolute value positive.}
 }
 \value{
 \code{flashpca} returns a list containing the following components:

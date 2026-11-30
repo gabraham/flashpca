@@ -28,6 +28,9 @@ Unreleased
   compiler rejects it
 * NEON kernels for 64-bit ARM (e.g., Apple Silicon); on macOS the Makefile
   builds with OpenMP if libomp is installed
+* --fixsign, and fix_sign=TRUE in flashpcaR::flashpca: gives each eigenvector
+  the sign that makes its largest element (in absolute value) positive, so
+  that signs don't change between platforms or versions of the libraries
 * On Windows, reading more than 2GB of genotypes in one block failed
 * flashpcaR: a matrix of genotypes {0, 1, 2, NA} is now packed into 2 bits per
   genotype and analysed like PLINK data when stand is "binom" or "binom2",

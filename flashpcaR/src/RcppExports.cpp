@@ -12,8 +12,8 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // flashpca_internal
-List flashpca_internal(const Eigen::Map<Eigen::MatrixXd> X, const int stand, const unsigned int ndim, const unsigned int divisor, const unsigned int maxiter, const double tol, const long seed, const bool verbose, const bool do_loadings, const bool return_scale, const unsigned int num_threads, const bool check_geno);
-RcppExport SEXP _flashpcaR_flashpca_internal(SEXP XSEXP, SEXP standSEXP, SEXP ndimSEXP, SEXP divisorSEXP, SEXP maxiterSEXP, SEXP tolSEXP, SEXP seedSEXP, SEXP verboseSEXP, SEXP do_loadingsSEXP, SEXP return_scaleSEXP, SEXP num_threadsSEXP, SEXP check_genoSEXP) {
+List flashpca_internal(const Eigen::Map<Eigen::MatrixXd> X, const int stand, const unsigned int ndim, const unsigned int divisor, const unsigned int maxiter, const double tol, const long seed, const bool verbose, const bool do_loadings, const bool return_scale, const unsigned int num_threads, const bool check_geno, const bool fix_sign);
+RcppExport SEXP _flashpcaR_flashpca_internal(SEXP XSEXP, SEXP standSEXP, SEXP ndimSEXP, SEXP divisorSEXP, SEXP maxiterSEXP, SEXP tolSEXP, SEXP seedSEXP, SEXP verboseSEXP, SEXP do_loadingsSEXP, SEXP return_scaleSEXP, SEXP num_threadsSEXP, SEXP check_genoSEXP, SEXP fix_signSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -29,13 +29,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type return_scale(return_scaleSEXP);
     Rcpp::traits::input_parameter< const unsigned int >::type num_threads(num_threadsSEXP);
     Rcpp::traits::input_parameter< const bool >::type check_geno(check_genoSEXP);
-    rcpp_result_gen = Rcpp::wrap(flashpca_internal(X, stand, ndim, divisor, maxiter, tol, seed, verbose, do_loadings, return_scale, num_threads, check_geno));
+    Rcpp::traits::input_parameter< const bool >::type fix_sign(fix_signSEXP);
+    rcpp_result_gen = Rcpp::wrap(flashpca_internal(X, stand, ndim, divisor, maxiter, tol, seed, verbose, do_loadings, return_scale, num_threads, check_geno, fix_sign));
     return rcpp_result_gen;
 END_RCPP
 }
 // flashpca_plink_internal
-List flashpca_plink_internal(const std::string fn, const int stand, const unsigned int ndim, const unsigned int divisor, const unsigned int maxiter, const unsigned int block_size, const double tol, const long seed, const bool verbose, const bool do_loadings, const bool return_scale, const unsigned int num_threads);
-RcppExport SEXP _flashpcaR_flashpca_plink_internal(SEXP fnSEXP, SEXP standSEXP, SEXP ndimSEXP, SEXP divisorSEXP, SEXP maxiterSEXP, SEXP block_sizeSEXP, SEXP tolSEXP, SEXP seedSEXP, SEXP verboseSEXP, SEXP do_loadingsSEXP, SEXP return_scaleSEXP, SEXP num_threadsSEXP) {
+List flashpca_plink_internal(const std::string fn, const int stand, const unsigned int ndim, const unsigned int divisor, const unsigned int maxiter, const unsigned int block_size, const double tol, const long seed, const bool verbose, const bool do_loadings, const bool return_scale, const unsigned int num_threads, const bool fix_sign);
+RcppExport SEXP _flashpcaR_flashpca_plink_internal(SEXP fnSEXP, SEXP standSEXP, SEXP ndimSEXP, SEXP divisorSEXP, SEXP maxiterSEXP, SEXP block_sizeSEXP, SEXP tolSEXP, SEXP seedSEXP, SEXP verboseSEXP, SEXP do_loadingsSEXP, SEXP return_scaleSEXP, SEXP num_threadsSEXP, SEXP fix_signSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -51,7 +52,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type do_loadings(do_loadingsSEXP);
     Rcpp::traits::input_parameter< const bool >::type return_scale(return_scaleSEXP);
     Rcpp::traits::input_parameter< const unsigned int >::type num_threads(num_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(flashpca_plink_internal(fn, stand, ndim, divisor, maxiter, block_size, tol, seed, verbose, do_loadings, return_scale, num_threads));
+    Rcpp::traits::input_parameter< const bool >::type fix_sign(fix_signSEXP);
+    rcpp_result_gen = Rcpp::wrap(flashpca_plink_internal(fn, stand, ndim, divisor, maxiter, block_size, tol, seed, verbose, do_loadings, return_scale, num_threads, fix_sign));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -204,8 +206,8 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_flashpcaR_flashpca_internal", (DL_FUNC) &_flashpcaR_flashpca_internal, 12},
-    {"_flashpcaR_flashpca_plink_internal", (DL_FUNC) &_flashpcaR_flashpca_plink_internal, 12},
+    {"_flashpcaR_flashpca_internal", (DL_FUNC) &_flashpcaR_flashpca_internal, 13},
+    {"_flashpcaR_flashpca_plink_internal", (DL_FUNC) &_flashpcaR_flashpca_plink_internal, 13},
     {"_flashpcaR_scca_internal", (DL_FUNC) &_flashpcaR_scca_internal, 15},
     {"_flashpcaR_ucca_plink_internal", (DL_FUNC) &_flashpcaR_ucca_plink_internal, 5},
     {"_flashpcaR_scca_plink_internal", (DL_FUNC) &_flashpcaR_scca_plink_internal, 16},

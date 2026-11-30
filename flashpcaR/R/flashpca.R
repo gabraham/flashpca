@@ -45,6 +45,11 @@
 #' environment variable OMP_NUM_THREADS before starting R. A single thread
 #' is always used in a forked R process (e.g., within parallel::mclapply).
 #'
+#' @param fix_sign Logical. The sign of an eigenvector is arbitrary, and can
+#' differ between platforms and versions of flashpca. If TRUE, each
+#' eigenvector (and the corresponding projection and loadings) is given the
+#' sign that makes its element with the largest absolute value positive.
+#'
 #' @details
 #'    The default decomposition is of X X' / m, where m is the number of SNPs
 #'    (the denominator can be changed using the 'divisor' argument).
@@ -112,12 +117,16 @@ flashpca <- function(X, ndim=10,
    stand=c("binom2", "binom", "sd", "center", "none"),
    divisor=c("p", "n1", "none"),
    maxiter=1e2, tol=1e-4, seed=1, block_size=NULL, verbose=FALSE,
-   do_loadings=FALSE, check_geno=TRUE, return_scale=TRUE, num_threads=0)
+   do_loadings=FALSE, check_geno=TRUE, return_scale=TRUE, num_threads=0,
+   fix_sign=FALSE)
 {
    stand <- match.arg(stand)
    divisor <- match.arg(divisor)
    num_threads <- check_num_threads(num_threads)
    block_size <- check_block_size(block_size)
+   if(!is.logical(fix_sign) || length(fix_sign) != 1 || is.na(fix_sign)) {
+      stop("fix_sign must be TRUE or FALSE")
+   }
    
    if(is.numeric(X)) {
       if(any(is.na(X))) {
@@ -189,11 +198,11 @@ flashpca <- function(X, ndim=10,
    res <- if(is.character(X)) {
       flashpca_plink_internal(X, stand_i, ndim, div,
 	 maxiter, block_size, tol, seed,
-	 verbose, do_loadings, return_scale, num_threads)
+	 verbose, do_loadings, return_scale, num_threads, fix_sign)
    } else {
       s <- flashpca_internal(X, stand_i, ndim, div, maxiter,
 	 tol, seed, verbose, do_loadings, return_scale, num_threads,
-	 check_geno)
+	 check_geno, fix_sign)
       if(!is.null(rownames(X))) {
 	 rownames(s$vectors) <- rownames(X)
 	 rownames(s$projection) <- rownames(X)

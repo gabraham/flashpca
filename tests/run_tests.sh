@@ -97,6 +97,42 @@ else
    fail "a small --blocksize wasn't rounded up"
 fi
 
+# --fixsign: the largest element (in absolute value) of each eigenvector is
+# positive, and the PCs and loadings have the matching signs
+# shellcheck disable=SC2086
+if ! run fixsign $PCA --fixsign; then
+   fail "--fixsign: flashpca failed" "$(tail -n 2 "$OUT/fixsign/err.txt")"
+elif msg=$("$PYTHON" - "$OUT/pca" "$OUT/fixsign" <<'PYEOF'
+import sys
+def cols(fn, skip):
+    rows = [l.split()[skip:] for l in open(fn)][1:]
+    return [[float(r[j]) for r in rows] for j in range(len(rows[0]))]
+a, b = sys.argv[1], sys.argv[2]
+ok = True
+u0, u1 = cols(a + "/eigenvectors.txt", 2), cols(b + "/eigenvectors.txt", 2)
+flips = []
+for j, (c0, c1) in enumerate(zip(u0, u1)):
+    big = max(range(len(c1)), key=lambda i: abs(c1[i]))
+    if c1[big] <= 0:
+        print("eigenvector %d: largest element is negative" % (j + 1)); ok = False
+    s = 1.0 if c0[big] * c1[big] > 0 else -1.0
+    flips.append(s)
+    if max(abs(x * s - y) for x, y in zip(c0, c1)) > 1e-9:
+        print("eigenvector %d differs by more than its sign" % (j + 1)); ok = False
+for name, skip in (("pcs.txt", 2), ("loadings.txt", 2)):
+    for j, (c0, c1) in enumerate(zip(cols(a + "/" + name, skip), cols(b + "/" + name, skip))):
+        if max(abs(x * flips[j] - y) for x, y in zip(c0, c1)) > 1e-9:
+            print("%s column %d doesn't have the sign of its eigenvector" % (name, j + 1)); ok = False
+if all(s > 0 for s in flips):
+    print("no eigenvector changed sign, so this didn't test anything"); ok = False
+sys.exit(0 if ok else 1)
+PYEOF
+); then
+   pass "--fixsign gives each eigenvector a positive largest element"
+else
+   fail "--fixsign" "$msg"
+fi
+
 # The bed file is memory-mapped where that is possible; reading it into a
 # buffer instead must make no difference at all
 # shellcheck disable=SC2086

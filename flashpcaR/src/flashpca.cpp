@@ -78,7 +78,8 @@ List flashpca_internal(
    const bool do_loadings,
    const bool return_scale,
    const unsigned int num_threads,
-   const bool check_geno)
+   const bool check_geno,
+   const bool fix_sign)
 {
    try{
       ThreadGuard threads(num_threads);
@@ -87,6 +88,7 @@ List flashpca_internal(
       rpca.stand_method_x = stand;
       rpca.divisor = divisor;
       rpca.verbose = verbose;
+      rpca.fix_sign = fix_sign;
 
       // A matrix of genotypes {0, 1, 2, NA} is packed into 2 bits per
       // genotype, and analysed in the same way as PLINK data, which is much
@@ -190,7 +192,8 @@ List flashpca_plink_internal(
    const bool verbose,
    const bool do_loadings,
    const bool return_scale,
-   const unsigned int num_threads)
+   const unsigned int num_threads,
+   const bool fix_sign)
 {
    try{
       ThreadGuard threads(num_threads);
@@ -199,6 +202,7 @@ List flashpca_plink_internal(
       rpca.stand_method_x = stand;
       rpca.divisor = divisor;
       rpca.verbose = verbose;
+      rpca.fix_sign = fix_sign;
 
       NumericVector X_mean(0);
       NumericVector X_sd(0);

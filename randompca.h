@@ -81,6 +81,12 @@ class RandomPCA {
       bool verbose;
       bool debug;
       int divisor;
+
+      // Whether to flip the sign of each eigenvector so that its element
+      // with the largest absolute value is positive. The sign of an
+      // eigenvector is arbitrary, and otherwise depends on the version of
+      // the libraries and on the platform.
+      bool fix_sign = false;
       bool converged;
 
       void pca_fast(MatrixXd &X, unsigned int block_size,

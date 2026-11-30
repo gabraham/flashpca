@@ -124,7 +124,9 @@ headers and Boost headers and libraries on your system. The default values for t
  Note that Spectra 1.x converges along a slightly different path from
  Spectra 0.x, so results from builds using different versions of Spectra
  agree to within the convergence tolerance (see `--tol`) rather than
- exactly, and an eigenvector may come out with the opposite sign.
+ exactly, and an eigenvector may come out with the opposite sign. Use
+ `--fixsign` (`fix_sign=TRUE` in flashpcaR) to give each eigenvector the sign
+ that makes its largest element positive, whatever the platform and versions.
 
 ### Tests
 

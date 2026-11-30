@@ -50,6 +50,8 @@ int main(int argc, char * argv[])
       ("project,p", "project new samples onto existing principal components")
       ("batch", "load all genotypes into RAM at once, as a single block")
       ("nommap", "read the bed file into a buffer instead of memory-mapping it")
+      ("fixsign",
+	 "make the largest element (in absolute value) of each eigenvector positive")
       ("memory,m", po::value<int>(), "size of block, in MB")
       ("blocksize,b", po::value<int>(),
 	 "size of block for, in number of SNPs")
@@ -627,6 +629,7 @@ int main(int argc, char * argv[])
       rpca.stand_method_x = stand_method_x;
       rpca.stand_method_y = stand_method_y;
       rpca.divisor = divisor;
+      rpca.fix_sign = vm.count("fixsign");
 
       // Spectra recommends to run with
       //    1 <= nev < n

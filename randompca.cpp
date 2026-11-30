@@ -82,6 +82,36 @@ static bool spectra_eigs(Op& op, unsigned int ndim, unsigned int maxiter,
 
 #endif
 
+// Flips each column so that its element with the largest absolute value is
+// positive
+static void normalise_signs(MatrixXd& U)
+{
+   for(Eigen::Index j = 0 ; j < U.cols() ; j++)
+   {
+      Eigen::Index i = 0;
+      U.col(j).cwiseAbs().maxCoeff(&i);
+      if(U(i, j) < 0)
+	 U.col(j) = -U.col(j);
+   }
+}
+
+// What Spectra's status codes mean (they have the same order in all versions)
+static std::string spectra_status(int status)
+{
+   switch(status)
+   {
+      case 1:
+	 return "not computed";
+      case 2:
+	 return "did not converge; try increasing the maximum number of "
+	    "iterations, or the tolerance";
+      case 3:
+	 return "numerical problem";
+      default:
+	 return "unknown";
+   }
+}
+
 MatrixXd make_gaussian(unsigned int rows, unsigned int cols, long seed)
 {
    boost::random::mt19937 rng;
@@ -217,6 +247,9 @@ void RandomPCA::pca_fast(MatrixXd& X, unsigned int block_size,
 
    if(ok)
    {
+      if(fix_sign)
+	 normalise_signs(U);
+
       // Note: _eigenvalues_, not singular values
       d = d.array() / div;
       if(do_loadings)
@@ -234,7 +267,8 @@ void RandomPCA::pca_fast(MatrixXd& X, unsigned int block_size,
    {
       throw std::runtime_error(
 	 std::string("Spectra eigen-decomposition was not successful")
-	    + ", status: " + std::to_string(status));
+	    + ", status: " + std::to_string(status)
+	    + " (" + spectra_status(status) + ")");
    }
 }
 
@@ -255,6 +289,9 @@ void RandomPCA::pca_fast(Data& dat, unsigned int block_size,
 
    if(ok)
    {
+      if(fix_sign)
+	 normalise_signs(U);
+
       // Note: _eigenvalues_, not singular values
       d = d.array() / div;
       if(do_loadings)
@@ -280,7 +317,8 @@ void RandomPCA::pca_fast(Data& dat, unsigned int block_size,
    {
       throw std::runtime_error(
 	 std::string("Spectra eigen-decomposition was not successful")
-	    + ", status: " + std::to_string(status));
+	    + ", status: " + std::to_string(status)
+	    + " (" + spectra_status(status) + ")");
    }
 }
 
