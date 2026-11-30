@@ -1,4 +1,5 @@
-Unreleased
+Version 2.2
+1-Dec-2026
 * Much faster PCA/SCCA/projection/checking on PLINK data: the matrix products
   are computed directly on the packed genotypes (using AVX2 where the CPU
   supports it) and are multi-threaded with OpenMP

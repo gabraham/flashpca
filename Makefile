@@ -1,7 +1,7 @@
 
 .PHONY: all static debug test clean
 
-VERSION=2.1
+VERSION=2.2
 
 EIGEN_INC=/usr/local/include/eigen
 BOOST_INC=/usr/local/include/boost

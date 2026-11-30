@@ -326,8 +326,13 @@ flashpcaR packages for Windows, Mac, and Linux.
    git clone https://github.com/gabraham/flashpca
    cd flashpca
    R CMD build flashpcaR
-   R CMD INSTALL flashpcaR_2.0.tar.gz
+   R CMD INSTALL flashpcaR_2.2.tar.gz
    ```
+
+   flashpcaR is multi-threaded where R is set up to compile with OpenMP, which
+   is the case for the standard R on Linux and Windows. R for macOS from CRAN
+   is not, so there flashpcaR uses a single thread unless OpenMP has been
+   enabled as described at https://mac.r-project.org/openmp/.
 
 Depends on packages:
    

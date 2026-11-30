@@ -2,8 +2,8 @@ Package: flashpcaR
 Depends: R(>= 3.4.0)
 Type: Package
 Title: R Interface to FlashPCA
-Version: 2.1
-Date: 2020-04-20
+Version: 2.2
+Date: 2026-12-01
 Authors@R: c(
    person("Gad", "Abraham", email="gad.abraham@gmail.edu.au", role=c("aut", "cre")),
    person("Rodrigo", "Canovas", email="rodrigo.canovas@baker.edu.au", role=c("aut")),

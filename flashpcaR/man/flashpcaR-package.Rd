@@ -11,8 +11,8 @@ related analyses.}
 \tabular{ll}{
 Package: \tab flashpcaR\cr
 Type: \tab Package\cr
-Version: \tab 2.0.1\cr
-Date: \tab 2017-01-19\cr
+Version: \tab 2.2\cr
+Date: \tab 2026-12-01\cr
 License: \tab GPL (>= 3)\cr
 }
 }
