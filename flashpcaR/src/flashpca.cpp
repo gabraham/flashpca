@@ -76,10 +76,11 @@ List flashpca_internal(
    const long seed,
    const bool verbose,
    const bool do_loadings,
-   const bool return_scale)
+   const bool return_scale,
+   const unsigned int num_threads)
 {
    try{
-      ThreadGuard threads;
+      ThreadGuard threads(num_threads);
 
       Eigen::MatrixXd Xm(X);
 
@@ -158,10 +159,11 @@ List flashpca_plink_internal(
    const long seed,
    const bool verbose,
    const bool do_loadings,
-   const bool return_scale)
+   const bool return_scale,
+   const unsigned int num_threads)
 {
    try{
-      ThreadGuard threads;
+      ThreadGuard threads(num_threads);
 
       RandomPCA rpca;
       rpca.stand_method_x = stand;
@@ -541,10 +543,11 @@ List check_internal(
    const Eigen::MatrixXd& evec,
    const Eigen::VectorXd& eval,
    const unsigned int divisor,
-   const bool verbose)
+   const bool verbose,
+   const unsigned int num_threads)
 {
    try{
-      ThreadGuard threads;
+      ThreadGuard threads(num_threads);
 
       RandomPCA rpca;
       rpca.divisor = divisor;
@@ -579,10 +582,11 @@ List check_plink_internal(
    const Eigen::VectorXd eval,
    const unsigned int block_size,
    const unsigned int divisor,
-   const bool verbose)
+   const bool verbose,
+   const unsigned int num_threads)
 {
    try{
-      ThreadGuard threads;
+      ThreadGuard threads(num_threads);
 
       RandomPCA rpca;
       rpca.stand_method_x = stand;
@@ -636,10 +640,11 @@ List project_plink_internal(
    const Eigen::VectorXd& orig_sd,
    const unsigned int block_size,
    const unsigned int divisor,
-   const bool verbose)
+   const bool verbose,
+   const unsigned int num_threads)
 {
    try{
-      ThreadGuard threads;
+      ThreadGuard threads(num_threads);
 
       RandomPCA rpca;
       rpca.divisor = divisor;

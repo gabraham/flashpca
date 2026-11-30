@@ -172,10 +172,13 @@ To see all options
    If you have the RAM, set `--memory` to a little more than the size of the
    bed file.
 * In flashpcaR, `flashpca`, `project`, and `check` also use all available
-   cores (set `OMP_NUM_THREADS` before starting R to limit this), whereas
-   `scca` uses its `num_threads` argument (default 1). Calls made from a
-   forked R process (e.g., within `parallel::mclapply`, or `foreach` with a
-   forking backend) always use a single thread.
+   cores by default; use their `num_threads` argument to limit this (or set
+   `OMP_NUM_THREADS` before starting R). `scca` uses one thread unless its
+   `num_threads` argument is changed. Calls made from a forked R process
+   (e.g., within `parallel::mclapply`, or `foreach` with a forking backend)
+   always use a single thread.
+* Very small block sizes (`--blocksize`, or `block_size` in flashpcaR) are
+   rounded up so that each block holds at least 1MB of packed genotypes.
 * Small problems (roughly, blocks of fewer than a million genotypes, or
    in-memory matrices of fewer than two million elements) are run on a
    single thread, since starting the threads would take longer than the

@@ -13,7 +13,8 @@ check(
   block_size = 1000,
   verbose = FALSE,
   check_geno = TRUE,
-  check_fam = TRUE
+  check_fam = TRUE,
+  num_threads = 0
 )
 }
 \arguments{
@@ -33,7 +34,9 @@ one of "binom" (old Eigenstrat-style), "binom2" (new Eigenstrat-style),
 eigenvalues by number of columns of X ("p"), the number of 
 rows of X minus 1 ("n1") or none ("none").}
 
-\item{block_size}{Integer. Block size for PCA on PLINK files.}
+\item{block_size}{Integer. Block size (number of SNPs read at a time) for
+PCA on PLINK files. Small values are rounded up so that a block is at
+least 1MB of packed genotypes.}
 
 \item{verbose}{Logical. Verbose output.}
 
@@ -45,6 +48,12 @@ be set to FALSE if you are sure your matrix only contains these values
 \item{check_fam}{Logical. Whether to check that the number of row in 
 the PLINK fam file (if X is a character string) matches the number of
 rows in the eigenvectors.}
+
+\item{num_threads}{Integer. Number of OpenMP threads to use (when
+flashpcaR has been compiled with OpenMP support). The default, 0, is to
+use all available threads; this number can also be limited by setting the
+environment variable OMP_NUM_THREADS before starting R. A single thread
+is always used in a forked R process (e.g., within parallel::mclapply).}
 }
 \value{
 \code{check} returns a list containing the following components:

@@ -6,6 +6,12 @@ Unreleased
 * flashpcaR: calls from forked R processes (e.g., parallel::mclapply) use a
   single thread; the num_threads argument of scca no longer affects later
   calls
+* flashpcaR: new num_threads argument for flashpca, check, and project
+* Block sizes smaller than 1MB of packed genotypes are rounded up. In
+  flashpcaR, block_size=0 used to silently return incorrect results
+* flashpcaR: cv.scca(parallel=TRUE) now gives the same results as
+  parallel=FALSE; previously it ignored the initialisation, and failed when
+  given a single pair of penalties
 * The block size derived from --memory now refers to packed genotypes, so far
   more SNPs fit in a block
 * Builds against current versions of the libraries: Spectra 1.x as well as

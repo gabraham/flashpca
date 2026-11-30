@@ -16,7 +16,8 @@ flashpca(
   verbose = FALSE,
   do_loadings = FALSE,
   check_geno = TRUE,
-  return_scale = TRUE
+  return_scale = TRUE,
+  num_threads = 0
 )
 }
 \arguments{
@@ -39,7 +40,9 @@ rows of X minus 1 ("n1") or none ("none").}
 
 \item{seed}{Integer. Seed for random number generator.}
 
-\item{block_size}{Integer. Block size for PCA on PLINK files.}
+\item{block_size}{Integer. Block size (number of SNPs read at a time) for
+PCA on PLINK files. Small values are rounded up so that a block is at
+least 1MB of packed genotypes.}
 
 \item{verbose}{logical. More verbose output.}
 
@@ -52,6 +55,12 @@ be set to FALSE if you are sure your matrix only contains these values
 
 \item{return_scale}{Logical. Whether to return the means and standard
 deviations used in standardizing the matrix X.}
+
+\item{num_threads}{Integer. Number of OpenMP threads to use (when
+flashpcaR has been compiled with OpenMP support). The default, 0, is to
+use all available threads; this number can also be limited by setting the
+environment variable OMP_NUM_THREADS before starting R. A single thread
+is always used in a forked R process (e.g., within parallel::mclapply).}
 }
 \value{
 \code{flashpca} returns a list containing the following components:

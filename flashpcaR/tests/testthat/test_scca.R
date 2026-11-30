@@ -214,3 +214,46 @@ test_that("Testing cv.scca", {
        ndim=ndim, standx="none", standy="none", nfolds=3))
 })
 
+
+test_that("Testing cv.scca gives the same results with and without foreach", {
+   skip_if_not_installed("foreach")
+   foreach::registerDoSEQ()
+
+   lambda1 <- c(1e-3, 1e-2)
+   lambda2 <- c(1e-3, 1e-2)
+   folds <- rep(1:3, length=n)
+   run <- function(parallel, init) {
+      set.seed(3871)
+      suppressWarnings(
+	 cv.scca(X, Y, lambda1=lambda1, lambda2=lambda2,
+	    ndim=2, folds=folds, standx="none", standy="none",
+	    parallel=parallel, init=init))
+   }
+
+   for(init in c(TRUE, FALSE)) {
+      s1 <- run(parallel=FALSE, init=init)
+      s2 <- run(parallel=TRUE, init=init)
+      expect_is(s2, "cv.scca")
+      expect_equal(s1, s2)
+   }
+})
+
+test_that("Testing cv.scca with a single pair of penalties, using foreach", {
+   skip_if_not_installed("foreach")
+   foreach::registerDoSEQ()
+
+   folds <- rep(1:3, length=n)
+   run <- function(parallel) {
+      set.seed(3871)
+      suppressWarnings(
+	 cv.scca(X, Y, lambda1=1e-3, lambda2=1e-3,
+	    ndim=2, folds=folds, standx="none", standy="none",
+	    parallel=parallel))
+   }
+
+   s1 <- run(parallel=FALSE)
+   s2 <- run(parallel=TRUE)
+   expect_is(s2, "cv.scca")
+   expect_true(is.finite(s2$best.corr))
+   expect_equal(s1, s2)
+})

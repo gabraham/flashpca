@@ -34,8 +34,10 @@
 #'
 #' @param verbose Logical.
 #'
-#' @param num_threads Integer. Number of OpenMP threads to
-#' use (only supported under Linux and on Mac if compiled with GCC).
+#' @param num_threads Integer. Number of OpenMP threads to use (when
+#' flashpcaR has been compiled with OpenMP support); 0 uses all available
+#' threads. A single thread is always used in a forked R process (e.g.,
+#' within parallel::mclapply).
 #'
 #' @param check_geno Logical. Whether to explicitly check if the matrices
 #' X and Y contain values other than {0, 1, 2}, when standx/standy="binom"/"binom2". This can
@@ -106,6 +108,7 @@ scca <- function(X, Y, lambda1=0, lambda2=0,
    standx <- match.arg(standx)
    standy <- match.arg(standy)
    divisor <- match.arg(divisor)
+   num_threads <- check_num_threads(num_threads)
 
    divisors <- c(
       "n1"=1L,
@@ -450,42 +453,45 @@ cv.scca <- function(X, Y,
    nzy <- array(0, c(ndim, length(lambda1), length(lambda2)))
    converged <- array(FALSE, c(nfolds, length(lambda1), length(lambda2)))
 
+   # The random initial values are generated here, in the same order as when
+   # the folds are run one after the other, so that the results don't depend
+   # on whether the folds are run in parallel
+   V0 <- lapply(1:nfolds, function(fold) {
+      if(init) {
+	 matrix(stats::rnorm(ncol(Y) * ndim), ncol(Y), ndim)
+      } else {
+	 NULL
+      }
+   })
+
+   run_fold <- function(fold) {
+      w <- folds != fold
+      V <- V0[[fold]]
+      if(verbose) {
+	 cat("-> fold: ", fold, "\n")
+      }
+      if(init) {
+	 if(verbose) {
+	    cat("start init\n")
+	 }
+	 s0 <- scca(X[w,], Y[w,], ndim=ndim, verbose=verbose,
+	    lambda1=1e-12, lambda2=1e-12, simplify=TRUE, V=V, ...)
+	 V <- s0$V
+	 if(verbose) {
+	    cat("end init\n")
+	 }
+      }
+      scca(X[w,], Y[w,], ndim=ndim, verbose=verbose,
+	 lambda1=lambda1, lambda2=lambda2, simplify=FALSE, V=V, ...)
+   }
+
    # https://cran.r-project.org/doc/manuals/r-release/R-exts.html#Suggested-packages
    if(parallel && requireNamespace("foreach", quietly=TRUE)) {
-      res <- foreach::`%dopar%`(foreach::foreach(fold=1:nfolds), {
-         w <- folds != fold
-	 V0 <- NULL
-	 if(init) {
-	    V0 <- matrix(rnorm(ncol(Y) * ndim), ncol(Y), ndim)
-	    s0 <- scca(X[w,], Y[w,], ndim=ndim, verbose=verbose,
-	       lambda1=1e-9, lambda2=1e-9, simplify=FALSE, V=V0, ...)
-	    V0 <- s0$V
-	 }
-         scca(X[w,], Y[w,], ndim=ndim, verbose=verbose,
-	    lambda1=lambda1, lambda2=lambda2, simplify=TRUE, V=V0, ...)
-      })
+      fold <- NULL # (avoids a note from R CMD check)
+      res <- foreach::`%dopar%`(foreach::foreach(fold=1:nfolds),
+	 run_fold(fold))
    } else {
-      res <- lapply(1:nfolds, function(fold) {
-         w <- folds != fold
-	 V0 <- NULL
-	 if(verbose) {
-	    cat("-> fold: ", fold, "\n")
-	 }
-	 if(init) {
-	    if(verbose) {
-	       cat("start init\n")
-	    }
-	    V0 <- matrix(rnorm(ncol(Y) * ndim), ncol(Y), ndim)
-	    s0 <- scca(X[w,], Y[w,], ndim=ndim, verbose=verbose,
-	       lambda1=1e-12, lambda2=1e-12, simplify=TRUE, V=V0, ...)
-	    V0 <- s0$V 
-	    if(verbose) {
-	       cat("end init\n")
-	    }
-	 }
-	 scca(X[w,], Y[w,], ndim=ndim, verbose=verbose,
-	    lambda1=lambda1, lambda2=lambda2, simplify=FALSE, V=V0, ...)
-      })
+      res <- lapply(1:nfolds, run_fold)
    }
 
    # Collect all the folds into one result (same way as glmnet), instead

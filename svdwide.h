@@ -4,9 +4,15 @@
 #include <Eigen/Core>
 #include <Eigen/Eigen>
 
+#include <algorithm>
+
 #include "data.h"
 
 using namespace Eigen;
+
+// Smallest number of bytes of packed genotypes held in one block, when
+// reading PLINK data block by block (see SVDWideOnline::actual_block_size)
+#define MIN_BLOCK_BYTES (1024 * 1024)
 
 class SVDWide
 {
@@ -55,13 +61,31 @@ class SVDWideOnline
       void xxt(const double *x, double *y, unsigned int ncol);
 
    public:
+      // The number of SNPs per block that is used for a requested block
+      // size. Blocks of only a few SNPs add overhead without saving a
+      // meaningful amount of memory, so each block holds at least
+      // MIN_BLOCK_BYTES of packed genotypes (and never more than all of the
+      // SNPs).
+      static unsigned int actual_block_size(const Data& dat,
+	 unsigned int block_size)
+      {
+	 const unsigned long long np = dat.np > 0 ? dat.np : 1;
+	 const unsigned long long min_block_size
+	    = (MIN_BLOCK_BYTES + np - 1) / np;
+	 const unsigned long long b = std::min(
+	    (unsigned long long)dat.nsnps,
+	    std::max((unsigned long long)block_size, min_block_size));
+	 return b > 0 ? (unsigned int)b : 1;
+      }
+
       SVDWideOnline(Data& dat_, unsigned int block_size_, int stand_method_,
 	 bool verbose_): dat(dat_), n(dat_.N), p(dat_.nsnps)
       {
 	 verbose = verbose_;
-	 block_size = block_size_;
 	 stand_method = stand_method_;
-	 nblocks = (unsigned int)ceil((double)p / block_size);
+
+	 block_size = actual_block_size(dat, block_size_);
+	 nblocks = (p + block_size - 1) / block_size;
 	 verbose && STDOUT << timestamp()
 	    << "Using blocksize " << block_size << ", " <<
 	    nblocks << " blocks"<< std::endl;
@@ -70,8 +94,8 @@ class SVDWideOnline
 	 for(unsigned int i = 0 ; i < nblocks ; i++)
 	 {
 	    start[i] = i * block_size;
-	    stop[i] = start[i] + block_size - 1;
-	    stop[i] = stop[i] >= p ? p - 1 : stop[i];
+	    stop[i] = (p - start[i] > block_size)
+	       ? start[i] + block_size - 1 : p - 1;
 	 }
 
 	 nops = 1;

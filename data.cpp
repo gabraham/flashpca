@@ -333,11 +333,7 @@ bool Data::read_bytes(unsigned char *buf, unsigned long long offset,
       const size_t piece = (len + npieces - 1) / npieces;
       bool ok = true;
 
-      // The team isn't made smaller using num_threads(), since changing the
-      // number of threads from one parallel region to the next is slow
-      #pragma omp parallel for schedule(static, 1) reduction(&&: ok) \
-	 if(npieces > 1)
-      for(long c = 0 ; c < npieces ; c++)
+      const auto read_piece = [&](long c) -> bool
       {
 	 size_t pos = std::min(len, (size_t)c * piece);
 	 size_t left = std::min(piece, len - pos);
@@ -345,14 +341,21 @@ bool Data::read_bytes(unsigned char *buf, unsigned long long offset,
 	 {
 	    const ssize_t r = pread(fd, buf + pos, left, offset + pos);
 	    if(r <= 0)
-	    {
-	       ok = false;
-	       break;
-	    }
+	       return false;
 	    pos += r;
 	    left -= r;
 	 }
-      }
+	 return true;
+      };
+
+      if(npieces == 1)
+	 return read_piece(0);
+
+      // The team isn't made smaller using num_threads(), since changing the
+      // number of threads from one parallel region to the next is slow
+      #pragma omp parallel for schedule(static, 1) reduction(&&: ok)
+      for(long c = 0 ; c < npieces ; c++)
+	 ok = read_piece(c) && ok;
       return ok;
    }
 #endif

@@ -21,6 +21,7 @@
 
 #include "data.h"
 #include "randompca.h"
+#include "svdwide.h"
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -705,7 +706,8 @@ int main(int argc, char * argv[])
 	 }
       }
 
-      block_size = fminl(block_size, data.nsnps);
+      // (very small block sizes are rounded up)
+      block_size = SVDWideOnline::actual_block_size(data, block_size);
 
       std::cout << timestamp() << "blocksize: " << block_size
 	 << " (" << (long long)block_size * data.np

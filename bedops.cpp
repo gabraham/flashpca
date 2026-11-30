@@ -69,6 +69,9 @@ const unsigned int PROD_CHUNK_MIN = 32;
 const unsigned int PROD_CHUNK_MAX = 256;
 const unsigned int PROD_ROUND = 64;
 
+// Workspaces of up to this many doubles are kept on the stack
+const size_t PROD_STACK_SIZE = 2048;
+
 // Starting a team of threads costs more than the work itself when there is
 // little of it, so products over fewer than this many packed bytes are done
 // on the calling thread. The same chunks are computed in the same order
@@ -391,10 +394,9 @@ void bed_crossprod(const PackedBlock& blk, const double *x, double *y)
    const size_t nfull = blk.n / 4; // number of bytes with 4 samples in them
    const unsigned int rem = blk.n % 4;
    const long nchunks = (p + CROSSPROD_CHUNK - 1) / CROSSPROD_CHUNK;
-   const bool par = (size_t)p * nfull >= PARALLEL_MIN_BYTES;
 
-   #pragma omp parallel for schedule(dynamic) if(par)
-   for(long c = 0 ; c < nchunks ; c++)
+   // one chunk of SNPs
+   const auto do_chunk = [&](long c)
    {
       const unsigned int j0 = (unsigned int)c * CROSSPROD_CHUNK;
       const unsigned int j1 = std::min(p, j0 + CROSSPROD_CHUNK);
@@ -420,6 +422,20 @@ void bed_crossprod(const PackedBlock& blk, const double *x, double *y)
 
 	 y[j] = s;
       }
+   };
+
+   // (not an if() clause on the pragma: even then, entering the OpenMP
+   // runtime costs about as much as a small block does)
+   if((size_t)p * nfull >= PARALLEL_MIN_BYTES)
+   {
+      #pragma omp parallel for schedule(dynamic)
+      for(long c = 0 ; c < nchunks ; c++)
+	 do_chunk(c);
+   }
+   else
+   {
+      for(long c = 0 ; c < nchunks ; c++)
+	 do_chunk(c);
    }
 }
 
@@ -442,42 +458,68 @@ void bed_prod_add(const PackedBlock& blk, const double *x, double *y)
       const long nsums = (n4 + 511) / 512;
       const size_t max_chunks = std::min((size_t)PROD_ROUND,
 	 ((size_t)p + chunk - 1) / chunk);
-      std::unique_ptr<double[]> part(new double[max_chunks * n4]);
+
+      // (small workspaces live on the stack)
+      double small[PROD_STACK_SIZE];
+      std::unique_ptr<double[]> large;
+      double *part = small;
+      if(max_chunks * n4 > PROD_STACK_SIZE)
+      {
+	 large.reset(new double[max_chunks * n4]);
+	 part = large.get();
+      }
 
       for(unsigned int r0 = 0 ; r0 < p ; r0 += round)
       {
 	 const unsigned int r1 = std::min(p, r0 + round);
 	 const long nchunks = (r1 - r0 + chunk - 1) / chunk;
-	 const bool par = (size_t)(r1 - r0) * nfull >= PARALLEL_MIN_BYTES;
 
-	 #pragma omp parallel if(par)
+	 // the contribution of one chunk of SNPs
+	 const auto do_chunk = [&](long c)
 	 {
-	    #pragma omp for schedule(dynamic)
+	    const unsigned int j0 = r0 + (unsigned int)c * chunk;
+	    const unsigned int j1 = std::min(r1, j0 + chunk);
+	    const PackedBlock sub = {
+	       blk.bed + (size_t)j0 * blk.np, blk.np, blk.n, j1 - j0,
+	       blk.lookup + 4 * (size_t)j0
+	    };
+	    double *yc = part + c * n4;
+	    std::fill(yc, yc + n4, 0.0);
+	    axpy_tile(sub, 0, nfull, x + j0, yc);
+	 };
+
+	 // adds up the chunks for one range of samples
+	 const auto do_sum = [&](long k)
+	 {
+	    const size_t i0 = (size_t)k * 512;
+	    const size_t i1 = std::min(n4, i0 + 512);
 	    for(long c = 0 ; c < nchunks ; c++)
 	    {
-	       const unsigned int j0 = r0 + (unsigned int)c * chunk;
-	       const unsigned int j1 = std::min(r1, j0 + chunk);
-	       const PackedBlock sub = {
-		  blk.bed + (size_t)j0 * blk.np, blk.np, blk.n, j1 - j0,
-		  blk.lookup + 4 * (size_t)j0
-	       };
-	       double *yc = part.get() + c * n4;
-	       std::fill(yc, yc + n4, 0.0);
-	       axpy_tile(sub, 0, nfull, x + j0, yc);
+	       const double *yc = part + c * n4;
+	       for(size_t i = i0 ; i < i1 ; i++)
+		  y[i] += yc[i];
 	    }
+	 };
 
-	    #pragma omp for schedule(static)
-	    for(long k = 0 ; k < nsums ; k++)
+	 if((size_t)(r1 - r0) * nfull >= PARALLEL_MIN_BYTES)
+	 {
+	    #pragma omp parallel
 	    {
-	       const size_t i0 = (size_t)k * 512;
-	       const size_t i1 = std::min(n4, i0 + 512);
+	       #pragma omp for schedule(dynamic)
 	       for(long c = 0 ; c < nchunks ; c++)
-	       {
-		  const double *yc = part.get() + c * n4;
-		  for(size_t i = i0 ; i < i1 ; i++)
-		     y[i] += yc[i];
-	       }
+		  do_chunk(c);
+
+	       #pragma omp for schedule(static)
+	       for(long k = 0 ; k < nsums ; k++)
+		  do_sum(k);
 	    }
+	 }
+	 else
+	 {
+	    for(long c = 0 ; c < nchunks ; c++)
+	       do_chunk(c);
+	    for(long k = 0 ; k < nsums ; k++)
+	       do_sum(k);
 	 }
       }
    }
@@ -494,13 +536,23 @@ void bed_prod_add(const PackedBlock& blk, const double *x, double *y)
 	    std::min(TILE_BYTES, nfull / (4 * nthreads)));
 #endif
       const long ntiles = (nfull + tile - 1) / tile;
-      const bool par = (size_t)p * nfull >= PARALLEL_MIN_BYTES;
 
-      #pragma omp parallel for schedule(dynamic) if(par)
-      for(long k = 0 ; k < ntiles ; k++)
+      const auto do_tile = [&](long k)
       {
 	 const size_t b0 = (size_t)k * tile;
 	 axpy_tile(blk, b0, std::min(nfull, b0 + tile), x, y);
+      };
+
+      if((size_t)p * nfull >= PARALLEL_MIN_BYTES)
+      {
+	 #pragma omp parallel for schedule(dynamic)
+	 for(long k = 0 ; k < ntiles ; k++)
+	    do_tile(k);
+      }
+      else
+      {
+	 for(long k = 0 ; k < ntiles ; k++)
+	    do_tile(k);
       }
    }
 

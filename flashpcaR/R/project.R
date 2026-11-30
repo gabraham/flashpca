@@ -19,7 +19,9 @@
 #' eigenvalues by number of columns of X ("p"), the number of
 #' rows of X minus 1 ("n1") or none ("none").
 #' 
-#' @param block_size Integer. Block size for PCA on PLINK files.
+#' @param block_size Integer. Block size (number of SNPs read at a time) for
+#' PCA on PLINK files. Small values are rounded up so that a block is at
+#' least 1MB of packed genotypes.
 #' 
 #' @param verbose Logical. Verbose output.
 #' 
@@ -32,6 +34,13 @@
 #' the PLINK bim file (if X is a character string) matches the number of
 #' rows in the loadings.
 #' 
+#' @param num_threads Integer. Number of OpenMP threads to use (when
+#' flashpcaR has been compiled with OpenMP support). The default, 0, is to
+#' use all available threads; this number can also be limited by setting the
+#' environment variable OMP_NUM_THREADS before starting R. A single thread
+#' is always used in a forked R process (e.g., within parallel::mclapply).
+#' Only used when X is a PLINK fileset.
+#'
 #' @details
 #'
 #' \code{project} projects data Z onto existing principal components (PCs), i.e.,
@@ -53,8 +62,9 @@
 #' @export
 project <- function(X, loadings, orig_mean=NULL, orig_sd=NULL,
    ref_alleles=NULL, divisor="p", block_size=1000, verbose=FALSE,
-   check_geno=TRUE, check_bim=TRUE)
+   check_geno=TRUE, check_bim=TRUE, num_threads=0)
 {
+   num_threads <- check_num_threads(num_threads)
    divisor <- match.arg(divisor)
 
    if(is.null(orig_mean)) {
@@ -149,7 +159,7 @@ project <- function(X, loadings, orig_mean=NULL, orig_sd=NULL,
    res <- try(
       if(is.character(X)) {
 	 project_plink_internal(X, loadings, ref_alleles,
-	    orig_mean, orig_sd, block_size, div, verbose)
+	    orig_mean, orig_sd, block_size, div, verbose, num_threads)
       } else {
 	 # projection will automatically inherit rownames(X) 
 	 list(projection=X %*% loadings / sqrt(div_val))

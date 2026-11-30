@@ -16,7 +16,9 @@
 #' eigenvalues by number of columns of X ("p"), the number of 
 #' rows of X minus 1 ("n1") or none ("none").
 #' 
-#' @param block_size Integer. Block size for PCA on PLINK files.
+#' @param block_size Integer. Block size (number of SNPs read at a time) for
+#' PCA on PLINK files. Small values are rounded up so that a block is at
+#' least 1MB of packed genotypes.
 #' 
 #' @param verbose Logical. Verbose output.
 #' 
@@ -29,6 +31,12 @@
 #' the PLINK fam file (if X is a character string) matches the number of
 #' rows in the eigenvectors.
 #' 
+#' @param num_threads Integer. Number of OpenMP threads to use (when
+#' flashpcaR has been compiled with OpenMP support). The default, 0, is to
+#' use all available threads; this number can also be limited by setting the
+#' environment variable OMP_NUM_THREADS before starting R. A single thread
+#' is always used in a forked R process (e.g., within parallel::mclapply).
+#'
 #' @details
 #' \code{check} computes the accuracy of the eigen-decomposition of XX'/m,
 #' defined as
@@ -52,8 +60,9 @@
 check <- function(X, evec, eval,
    stand=c("binom2", "binom", "sd", "center", "none"),
    divisor="p", block_size=1000, verbose=FALSE,
-   check_geno=TRUE, check_fam=TRUE)
+   check_geno=TRUE, check_fam=TRUE, num_threads=0)
 {
+   num_threads <- check_num_threads(num_threads)
    stand <- match.arg(stand)
    divisor <- match.arg(divisor)
 
@@ -123,9 +132,9 @@ check <- function(X, evec, eval,
    res <- try(
       if(is.character(X)) {
 	 check_plink_internal(X, stand_i, evec, eval, block_size, div,
-	    verbose)
+	    verbose, num_threads)
       } else {
-	 check_internal(X, stand_i, evec, eval, div, verbose)
+	 check_internal(X, stand_i, evec, eval, div, verbose, num_threads)
       }
    )
    class(res) <- "flashpca.check"

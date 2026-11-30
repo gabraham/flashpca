@@ -19,7 +19,9 @@
 #'
 #' @param seed Integer. Seed for random number generator.
 #'
-#' @param block_size Integer. Block size for PCA on PLINK files.
+#' @param block_size Integer. Block size (number of SNPs read at a time) for
+#' PCA on PLINK files. Small values are rounded up so that a block is at
+#' least 1MB of packed genotypes.
 #'
 #' @param verbose logical. More verbose output.
 #'
@@ -32,6 +34,12 @@
 #' 
 #' @param return_scale Logical. Whether to return the means and standard
 #' deviations used in standardizing the matrix X.
+#'
+#' @param num_threads Integer. Number of OpenMP threads to use (when
+#' flashpcaR has been compiled with OpenMP support). The default, 0, is to
+#' use all available threads; this number can also be limited by setting the
+#' environment variable OMP_NUM_THREADS before starting R. A single thread
+#' is always used in a forked R process (e.g., within parallel::mclapply).
 #'
 #' @details
 #'    The default decomposition is of X X' / m, where m is the number of SNPs
@@ -100,10 +108,11 @@ flashpca <- function(X, ndim=10,
    stand=c("binom2", "binom", "sd", "center", "none"),
    divisor=c("p", "n1", "none"),
    maxiter=1e2, tol=1e-4, seed=1, block_size=1000, verbose=FALSE,
-   do_loadings=FALSE, check_geno=TRUE, return_scale=TRUE)
+   do_loadings=FALSE, check_geno=TRUE, return_scale=TRUE, num_threads=0)
 {
    stand <- match.arg(stand)
    divisor <- match.arg(divisor)
+   num_threads <- check_num_threads(num_threads)
    
    if(is.numeric(X)) {
       if(any(is.na(X))) {
@@ -184,10 +193,10 @@ flashpca <- function(X, ndim=10,
       if(is.character(X)) {
 	 flashpca_plink_internal(X, stand_i, ndim, div,
 	    maxiter, block_size, tol, seed,
-	    verbose, do_loadings, return_scale)
+	    verbose, do_loadings, return_scale, num_threads)
       } else {
 	 s <- flashpca_internal(X, stand_i, ndim, div, maxiter,
-	    tol, seed, verbose, do_loadings, return_scale)
+	    tol, seed, verbose, do_loadings, return_scale, num_threads)
 	 if(!is.null(rownames(X))) {
 	    rownames(s$vectors) <- rownames(X)
 	    rownames(s$projection) <- rownames(X)
@@ -215,3 +224,15 @@ print.flashpca <- function(x, ...)
    invisible(x)
 }
 
+
+# Checks the num_threads argument of flashpca() and friends, returning it as
+# an integer
+check_num_threads <- function(num_threads)
+{
+   if(!is.numeric(num_threads) || length(num_threads) != 1
+      || is.na(num_threads) || num_threads < 0
+      || num_threads != round(num_threads)) {
+      stop("num_threads must be a non-negative integer")
+   }
+   as.integer(num_threads)
+}

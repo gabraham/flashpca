@@ -61,8 +61,10 @@ eigenvalues by number of rows of X minus 1 ("n1") or none ("none").}
 
 \item{verbose}{Logical.}
 
-\item{num_threads}{Integer. Number of OpenMP threads to
-use (only supported under Linux and on Mac if compiled with GCC).}
+\item{num_threads}{Integer. Number of OpenMP threads to use (when
+flashpcaR has been compiled with OpenMP support); 0 uses all available
+threads. A single thread is always used in a forked R process (e.g.,
+within parallel::mclapply).}
 
 \item{check_geno}{Logical. Whether to explicitly check if the matrices
 X and Y contain values other than {0, 1, 2}, when standx/standy="binom"/"binom2". This can
